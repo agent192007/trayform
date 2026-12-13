@@ -1,0 +1,39 @@
+# Trayform
+
+Open index.html in a WebGL 2 browser. All code, fonts and icons are bundled locally. The browser saves your current layout when storage is available. File paths and localhost addresses can have different saved layouts.
+
+## Drawer organizer feature comparison
+
+Compared with the signed-out editor at https://stlbuddy.com/drawer-organizer. These are the behaviors implemented locally.
+
+| Area | Local controls and behavior |
+| --- | --- |
+| Drawer | Choose mm or inches. Enter inside dimensions or use sliders and W, D, H handles. Footprints scale proportionally. Reducing drawer height leaves 1 mm above the bins. |
+| Layout | Choose 1–48 columns and rows subject to a minimum 22 mm outside size. Changing counts rebuilds the grid. Reset grid restores equal footprints. Undo recovers the previous arrangement. |
+| Selection | Click a bin, its number, the layout list or the bin selector. The bottom bar shows outside width, depth and height. |
+| Bin only | Drag any one edge in either view to create gaps. The opposite edge stays in place. Nearby edges snap unless you hold Alt or disable snapping. |
+| Shared divider | Move touching bins on both sides. A staggered row can connect multiple bins. Bins meeting only at a corner stay put. |
+| Heights | Drag H or use the height field or slider. Individual overrides survive changes to the default. Set a height back to the default to clear its override. |
+| Adding | Shrink or delete a bin. Choose Add bin, then a numbered opening on the drawer or in the list. Preview Rectangle, Square or L-shaped. Confirm with Add bin or cancel. A square can later be resized independently. |
+| Deleting | Remaining numbers stay stable. The next bin reuses the lowest free number. An empty drawer can be refilled or restored with Undo. |
+| Fit | Defaults are 1 mm at the drawer walls and 0.8 mm between bins. Radius is limited by available space. Trayform also allows wall and floor thickness changes. |
+| Camera | Switch between 3D and overhead views, orbit by dragging in 3D, right-drag to pan, scroll to zoom or use the zoom and reset buttons. |
+| History | Undo and redo buttons or Ctrl+Z and Ctrl+Shift+Z. History lasts for the current session. |
+| Guide | View a numbered map with drawer front marked and a parts list. Print or download a PDF. Check warnings for footprints over 256 × 256 mm. |
+| Export | Bin STL saves one binary STL in millimeters. Export kit creates a ZIP containing one STL per bin, Guide.pdf and Guide.html. No account or credits required. |
+
+## Verification and limits
+
+A 609.6 × 457.2 mm drawer with three columns and two rows yields 202 × 227.2 mm bins. Setting B01 to 100 mm wide leaves a 101.2 mm opening. Adding an L there leaves a 50.2 × 113.2 mm space. In a fresh grid with Shared divider, changing B01 to 150 mm wide makes B02 254 mm wide and leaves the next row unchanged.
+
+The original kit required sign-in. Its exact file contents and mesh construction were not compared. Trayform uses its own rounded geometry, snap threshold and gap search. Complex openings may be split into different choices. Always check slicer results, printer dimensions and physical fit before printing a full set.
+
+## Development
+
+Use npm ci, npm test and npm run build to regenerate index.html. npm start optionally serves it at http://127.0.0.1:4173/. Reload after rebuilding.
+
+- layout.mjs handles fit, resizing and available space.
+- model.mjs builds closed meshes for preview and STL.
+- preview.mjs renders the drawer and handles pointer gestures.
+- guide.mjs generates placement maps and PDF files.
+- app.mjs, template.html and style.css implement the editor and downloads.
