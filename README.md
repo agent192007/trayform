@@ -1,5 +1,7 @@
 # Trayform
 
+**Continuing on another PC?** Start with [INFO.md](INFO.md) for setup, saved layouts and the code map. See [ROADMAP.md](ROADMAP.md) for proposed next tasks and acceptance tests.
+
 Open index.html in a WebGL 2 browser. All code, fonts and icons are bundled locally. The browser saves your current layout when storage is available. File paths and localhost addresses can have different saved layouts.
 
 ## Drawer organizer feature comparison
