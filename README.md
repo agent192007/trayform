@@ -4,6 +4,14 @@
 
 Open index.html in a WebGL 2 browser. All code, fonts and icons are bundled locally. The browser saves your current layout when storage is available. File paths and localhost addresses can have different saved layouts.
 
+## Save and reopen a design
+
+**Save project** downloads `Trayform.json` with the drawer settings, bin IDs, shapes, custom heights and selected bin. Save a fresh copy after editing. Browser autosave only updates the local layout.
+
+Choose **Open project** to load the file on this PC or another one. Files up to 4 MiB are accepted. A successful import replaces the current layout and can be undone during the same session. Invalid files and unsupported versions leave the current design unchanged. See [transfer instructions](INFO.md#move-an-editable-drawer-design) for older browser backups.
+
+Use **Export kit** for printing. The ZIP contains printable parts and guides. Keep the JSON file for future edits.
+
 ## Drawer organizer feature comparison
 
 Compared with the signed-out editor at https://stlbuddy.com/drawer-organizer. These are the behaviors implemented locally.
@@ -17,7 +25,8 @@ Compared with the signed-out editor at https://stlbuddy.com/drawer-organizer. Th
 | Shared divider | Move touching bins on both sides. A staggered row can connect multiple bins. Bins meeting only at a corner stay put. |
 | Heights | Drag H or use the height field or slider. Individual overrides survive changes to the default. Set a height back to the default to clear its override. |
 | Adding | Shrink or delete a bin. Choose Add bin, then a numbered opening on the drawer or in the list. Preview Rectangle, Square or L-shaped. Confirm with Add bin or cancel. A square can later be resized independently. |
-| Deleting | Remaining numbers stay stable. The next bin reuses the lowest free number. An empty drawer can be refilled or restored with Undo. |
+| Deleting | Delete bin keeps the other numbers stable. The next bin reuses the lowest free number. |
+| Clearing the drawer | **Layout → Remove all bins** keeps the drawer settings. One Undo restores the full arrangement and selection. Use Add bin to start fresh or Reset grid to refill the drawer. |
 | Fit | Defaults are 1 mm at the drawer walls and 0.8 mm between bins. Radius is limited by available space. Trayform also allows wall and floor thickness changes. |
 | Camera | Switch between 3D and overhead views, orbit by dragging in 3D, right-drag to pan, scroll to zoom or use the zoom and reset buttons. |
 | History | Undo and redo buttons or Ctrl+Z and Ctrl+Shift+Z. History lasts for the current session. |
@@ -35,6 +44,7 @@ The original kit required sign-in. Its exact file contents and mesh construction
 Use npm ci, npm test and npm run build to regenerate index.html. npm start optionally serves it at http://127.0.0.1:4173/. Reload after rebuilding.
 
 - layout.mjs handles fit, resizing and available space.
+- project.mjs reads and validates saved layouts and writes versioned project files.
 - model.mjs builds closed meshes for preview and STL.
 - preview.mjs renders the drawer and handles pointer gestures.
 - guide.mjs generates placement maps and PDF files.

@@ -16,6 +16,7 @@ import {
   drawerMin,
 } from "./layout.mjs";
 import { pdf } from "./guide.mjs";
+import { decodeProject, encodeProject } from "./project.mjs";
 import { PDFDocument } from "pdf-lib";
 import { unzipSync } from "fflate";
 import { readFileSync } from "node:fs";
@@ -100,6 +101,101 @@ test("independent rectangular gaps, square and nested L cutout", () => {
   insert(s, gaps(s)[0].Rectangle);
   assert.equal(s.bins.at(-1).id, 2);
 });
+
+test("project files preserve editable layouts, nested cutouts and selection", () => {
+  const s = fresh();
+  setBin(s, "w", 100, false);
+  insert(s, gaps(s)[0]["L-shaped"]);
+  setBin(s, "h", 40);
+  insert(s, gaps(s)[0].Rectangle);
+
+  const text = encodeProject(s);
+  assert.deepEqual(JSON.parse(text), {
+    format: "trayform",
+    version: 1,
+    layout: s,
+  });
+  assert.deepEqual(decodeProject(text), s);
+  assert.deepEqual(decodeProject(JSON.stringify(s)), s);
+  const empty = { ...s, bins: [], i: 0 };
+  assert.deepEqual(decodeProject(encodeProject(empty)), empty);
+});
+
+test("older autosaves restore the original margin, bin IDs and custom heights", () => {
+  const dimensions = { ...defaults, gap: 0.2, margin: 0.1 };
+  const s = { ...dimensions, bins: grid(dimensions), i: 3 };
+  setBin(s, "h", 40);
+  const { margin, ...legacy } = s;
+  legacy.bins = s.bins.map(({ id, custom, ...b }) => b);
+
+  const restored = decodeProject("\uFEFF" + JSON.stringify(legacy));
+  assert.deepEqual(restored, s);
+  assert.deepEqual(decodeProject(encodeProject(restored)), s);
+});
+
+test("invalid project types, ranges, IDs, selection and geometry are rejected", () => {
+  assert.throws(() => decodeProject("{"), /valid JSON/);
+  assert.throws(() => decodeProject("[]"), /Trayform layout/);
+  assert.throws(
+    () => decodeProject('{"format":"other","version":1}'),
+    /Trayform project/,
+  );
+  assert.throws(
+    () => decodeProject('{"format":"trayform","version":2}'),
+    /unsupported/,
+  );
+  assert.throws(
+    () => decodeProject(encodeProject(fresh()).replace("609.6", "1e400")),
+    /drawer width/,
+  );
+
+  const invalidLayouts = [
+    [{ margin: undefined }, /drawer walls/],
+    [{ wall: -1 }, /wall thickness/],
+    [{ rows: 2.5 }, /row count/],
+    [{ height: defaults.h }, /default bin height/],
+    [{ bins: {} }, /bin list/],
+    [{ bins: [null] }, /Bin 1 is invalid/],
+    [{ i: -1 }, /selected bin/],
+    [{ i: 6 }, /selected bin/],
+  ];
+  for (const [changes, expected] of invalidLayouts)
+    assert.throws(
+      () => decodeProject(encodeProject({ ...fresh(), ...changes })),
+      expected,
+    );
+
+  const cut = { w: 10, d: 12, right: true, front: false };
+  const invalidBins = [
+    [{ id: "1" }, /invalid ID/],
+    [{ id: 1 }, /repeats an existing bin ID/],
+    [{ x: "0" }, /footprint/],
+    [{ w: 2000 }, /footprint/],
+    [{ h: 500 }, /invalid height/],
+    [{ custom: "false" }, /custom height/],
+    [{ cut: { ...cut, right: 1 } }, /corner cutout/],
+    [{ cut: { ...cut, d: 0.5 } }, /corner cutout/],
+    [{ cut: { ...cut, w: 201 } }, /cutout/],
+    [{ x: 0 }, /overlapping/],
+  ];
+  for (const [changes, expected] of invalidBins) {
+    const s = fresh();
+    s.bins[1] = { ...s.bins[1], ...changes };
+    assert.throws(() => decodeProject(encodeProject(s)), expected);
+  }
+});
+
+test("project import discards fields outside the layout format", () => {
+  const s = fresh();
+  setBin(s, "w", 100, false);
+  insert(s, gaps(s)[0]["L-shaped"]);
+  const text = encodeProject(s)
+    .replace('"margin":', '"__proto__":{"polluted":true},"margin":')
+    .replace('"id": 1', '"used":true,"id": 1')
+    .replace('"right":', '"extra":true,"right":');
+  assert.deepEqual(decodeProject(text), s);
+});
+
 test("all four L orientations fit a corner bin and export as closed meshes", () => {
   for (let i of [0, 2, 3, 5]) {
     let s = fresh();

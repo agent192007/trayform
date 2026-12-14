@@ -31,6 +31,15 @@ header {
   border-bottom: 1px solid var(--line);
   gap: 6px;
 }
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.project-actions {
+  border-inline: 1px solid var(--line);
+  padding-inline: 10px;
+}
 strong {
   font-size: 23px;
   letter-spacing: -1px;
@@ -93,7 +102,6 @@ button:disabled {
   background: #cf461a;
 }
 #guide {
-  margin: 0 10px;
   border: 1px solid var(--line);
   padding: 11px 16px;
 }
@@ -352,6 +360,12 @@ dialog::backdrop {
   background: #17252b60;
 }
 @media (max-width: 990px) {
+  header {
+    padding-inline: 14px;
+  }
+  .project-actions svg {
+    display: none;
+  }
   #info,
   .crumb {
     display: none;
@@ -373,7 +387,13 @@ dialog::backdrop {
   header {
     padding: 0 6px;
     height: 60px;
-    gap: 1px;
+    gap: 4px;
+  }
+  .header-actions {
+    gap: 2px;
+  }
+  .project-actions {
+    padding-inline: 3px;
   }
   strong {
     font-size: 17px;
@@ -416,6 +436,27 @@ dialog::backdrop {
   .tag {
     padding: 4px;
     font-size: 10px;
+  }
+}
+@media (max-width: 560px) {
+  header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px;
+    height: auto;
+    padding: 6px;
+  }
+  header .push {
+    display: none;
+  }
+  .history-actions,
+  .export-actions {
+    justify-self: end;
+  }
+  .project-actions {
+    flex-wrap: wrap;
+    border: 0;
+    padding: 0;
   }
 }
 @media print {
@@ -560,6 +601,7 @@ summary {
   font-size: 13px;
   margin-top: 20px;
 }
+#storageWarning,
 #warning:not(:empty) {
   background: #fff1dc;
   color: #86410a;

@@ -3,6 +3,8 @@ import {
   Layers,
   Undo2,
   Redo2,
+  FolderOpen,
+  Save,
   Map as MapIcon,
   Download,
   Ruler,
@@ -37,11 +39,14 @@ import {
 } from "./layout.mjs";
 import { guide, pdf } from "./guide.mjs";
 import { preview } from "./preview.mjs";
+import { decodeProject, encodeProject } from "./project.mjs";
 createIcons({
   icons: {
     Layers,
     Undo2,
     Redo2,
+    FolderOpen,
+    Save,
     Map: MapIcon,
     Download,
     Ruler,
@@ -66,17 +71,15 @@ let s = fresh(),
   future = [],
   timer,
   draft;
+let autosave = true;
 try {
-  s = JSON.parse(localStorage.trayform) || s;
-} catch {}
-
-if (s.margin === undefined) {
-  s.margin = s.gap / 2;
-  s.bins.forEach((b, i) => {
-    b.id = i + 1;
-    b.custom = b.h !== s.height;
-  });
+  const saved = localStorage.getItem("trayform");
+  if (saved !== null) s = decodeProject(saved);
+} catch {
+  // Preserve an unreadable or newer layout instead of replacing it with defaults.
+  autosave = false;
 }
+
 let mode = "bins",
   shared = false,
   spaces = null,
@@ -337,8 +340,11 @@ function rebuild(n) {
 }
 function render() {
   try {
-    localStorage.trayform = JSON.stringify(s);
-  } catch {}
+    if (autosave) localStorage.trayform = JSON.stringify(s);
+  } catch {
+    autosave = false;
+  }
+  $("storageWarning").hidden = autosave;
   let empty = !s.bins.length;
   for (let [id, visible] of Object.entries({
     setup: mode === "drawer",
@@ -362,6 +368,7 @@ function render() {
     active($(id), on);
   $("undo").disabled = !past.length;
   $("redo").disabled = !future.length;
+  $("removeAll").disabled = empty;
   $("kit").disabled = $("guide").disabled = empty;
   $("hint").textContent = spaces
     ? "Choose an open space · Preview a shape"
@@ -447,6 +454,12 @@ click("reset", () => {
   view.reset();
 });
 click("even", () => change(rebuild));
+click("removeAll", () =>
+  change((n) => {
+    n.bins = [];
+    n.i = 0;
+  }),
+);
 click("shared", () => {
   shared = true;
   render();
@@ -507,19 +520,44 @@ document.onkeydown = (e) => {
     $(e.shiftKey ? "redo" : "undo").click();
   }
 };
-function download(file, data) {
+function download(file, data, type = "application/octet-stream") {
   let link = document.createElement("a");
-  link.href = URL.createObjectURL(
-    new Blob([data], {
-      type: file.endsWith(".pdf")
-        ? "application/pdf"
-        : "application/octet-stream",
-    }),
-  );
+  link.href = URL.createObjectURL(new Blob([data], { type }));
   link.download = file;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
+click("saveProject", () => {
+  try {
+    download("Trayform.json", encodeProject(s), "application/json");
+  } catch (error) {
+    message(error.message);
+  }
+});
+const projectFile = $("projectFile");
+click("openProject", () => projectFile.click());
+projectFile.onchange = async () => {
+  const file = projectFile.files[0];
+  projectFile.value = "";
+  if (!file) return;
+  $("openProject").disabled = true;
+  try {
+    if (file.size > 4 * 1024 * 1024)
+      throw new Error("Project files must be 4 MB or smaller.");
+    const text = await file.text().catch(() => {
+      throw new Error("The project file could not be read.");
+    });
+    const project = decodeProject(text);
+    draft = null;
+    spaces = null;
+    commit(project);
+    message("Project opened.");
+  } catch (error) {
+    message(error.message);
+  } finally {
+    $("openProject").disabled = false;
+  }
+};
 click("single", () =>
   download(label(s.bins[s.i]) + ".stl", stl(s, s.bins[s.i])),
 );
@@ -539,7 +577,9 @@ click("guide", () => {
   $("map").innerHTML = guide(s);
   document.querySelector("dialog").showModal();
 });
-click("pdf", async () => download("Guide.pdf", await pdf(structuredClone(s))));
+click("pdf", async () =>
+  download("Guide.pdf", await pdf(structuredClone(s)), "application/pdf"),
+);
 click("close", () => document.querySelector("dialog").close());
 click("print", () => window.print());
 render();

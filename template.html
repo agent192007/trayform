@@ -1,7 +1,11 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Trayform — Drawer organizer</title>
 <style>STYLE</style>
-<header><strong><i data-lucide="layers"></i>Trayform</strong><span class="crumb">Drawer organizer</span><div class="push"></div><button id="undo" title="Undo"><i data-lucide="undo-2"></i></button><button id="redo" title="Redo"><i data-lucide="redo-2"></i></button><button id="guide"><i data-lucide="map"></i>Guide</button><button id="kit" class="primary"><i data-lucide="download"></i>Export kit</button></header>
+<header><strong><i data-lucide="layers"></i>Trayform</strong><span class="crumb">Drawer organizer</span><div class="push"></div>
+<div class="header-actions history-actions" role="group" aria-label="History"><button id="undo" title="Undo"><i data-lucide="undo-2"></i></button><button id="redo" title="Redo"><i data-lucide="redo-2"></i></button></div>
+<div class="header-actions project-actions" role="group" aria-label="Editable project"><button id="openProject"><i data-lucide="folder-open"></i>Open project</button><button id="saveProject"><i data-lucide="save"></i>Save project</button><input id="projectFile" type="file" accept=".json,application/json" hidden></div>
+<div class="header-actions export-actions" role="group" aria-label="Print exports"><button id="guide"><i data-lucide="map"></i>Guide</button><button id="kit" class="primary"><i data-lucide="download"></i>Export kit</button></div></header>
 <main><aside>
+<p id="storageWarning" role="status" hidden>Browser autosave is off. Use Save project to keep your changes.</p>
 <nav class="seg"><button id="drawer"><i data-lucide="ruler"></i>Drawer</button><button id="layout"><i data-lucide="layout-grid"></i>Layout</button><button id="bins"><i data-lucide="box"></i>Bins</button></nav>
 <div id="setup"><div class="row"><h1>Drawer setup</h1><div class="seg"><button id="mm">mm</button><button id="inch">in</button></div></div>
 <section><h2>Inside dimensions</h2><p>Measure between the inside walls of your drawer.</p><div id="dims" class="fields"></div></section>
@@ -10,6 +14,7 @@
 <div id="grid"><h1>Bin layout</h1><div class="fields" id="counts"></div>
 <p id="gridNote">Changing the grid replaces custom sizes and gaps. Undo restores your layout.</p>
 <button id="even" class="wide"><i data-lucide="grid-3x3"></i>Reset grid</button>
+<button id="removeAll" class="wide"><i data-lucide="trash-2"></i>Remove all bins</button>
 <section><h2>Choose a bin</h2><div id="choices"></div></section></div>
 <div id="editor"><div class="row"><h1>Bin settings</h1><button id="remove" title="Delete bin"><i data-lucide="trash-2"></i>Delete bin</button></div>
 <div id="edit"><select id="pick" aria-label="Selected bin"></select>

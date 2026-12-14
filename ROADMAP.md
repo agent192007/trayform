@@ -4,16 +4,26 @@ This is a proposed order of work. Start with [the setup guide](INFO.md). Update 
 
 ## Working baseline
 
-Commit [e9907c6](https://github.com/agent192007/trayform/commit/e9907c6fd47392279423c8e4c8f22c959ba47a32) contains the offline editor. A fresh Windows clone passed all eight tests and rebuilt successfully. The [README](README.md) describes the current controls. The reference editor was checked while signed out. Its downloadable files required sign-in, and physical prints have not been tested.
+**December 14, 2026.** The offline editor supports editable project files and clearing a drawer in one step. All 12 automated tests passed and the offline bundle rebuilt successfully. The [README](README.md) describes the current controls. The reference editor was checked while signed out. Its downloadable files required sign-in, and physical prints have not been tested.
+
+**Next milestone** is [resizing and gap detection](#2-check-more-resizing-and-gap-cases).
 
 ## 1. Move editable projects between PCs
 
-**Recommended first task.** Replace the [manual transfer](INFO.md#move-an-editable-drawer-design) with local file controls. This directly addresses the risk of losing work when switching computers or browser profiles.
+**Completed December 13, 2026.** See [project transfer instructions](INFO.md#move-an-editable-drawer-design).
 
-- [ ] Add **Save project** and **Open project** in `template.html` and `app.mjs`. Keep printable STL and ZIP export separate.
-- [ ] Define a versioned JSON format for drawer settings, bin IDs, footprints, cutouts, custom heights and selection. Reuse the existing local storage migration for older layouts.
-- [ ] Validate types, finite numbers, ranges, unique IDs, cutouts and selection before calling `valid()`. Reject unsupported versions and corrupt files without changing the open layout.
-- [ ] Test a round trip in a second browser profile with an L-shaped bin, another bin in its cutout and a custom height. Confirm IDs, print dimensions and the map match. Undo should restore the previous layout.
+- [x] Add **Save project** and **Open project** in `template.html` and `app.mjs`. Keep printable STL and ZIP export separate.
+- [x] Define a versioned JSON format for drawer settings, bin IDs, footprints, cutouts, custom heights and selection. Reuse the existing local storage migration for older layouts.
+- [x] Validate types, finite numbers, ranges, unique IDs, cutouts and selection before calling `valid()`. Reject unsupported versions and corrupt files without changing the open layout.
+- [x] Test a round trip in a second browser profile with an L-shaped bin, another bin in its cutout and a custom height. Confirm IDs, print dimensions and the map match. Undo should restore the previous layout.
+
+Verified in two isolated Chrome profiles using the offline bundle. B07 was L-shaped and B08 occupied its cutout at 50.2 × 113.2 × 35 mm. The selected bin, project data and guide matched after reopening. Undo restored the prior layout and redo restored the import. Invalid JSON and an unsupported version left the layout and history unchanged. The exported ZIP contained B01–B08 and both guides. The kit test checked each STL against its listed dimensions.
+
+### Clear a drawer
+
+- [x] Add **Layout → Remove all bins** below Reset grid. Preserve drawer settings and restore all bins and the selection with one Undo.
+
+Verified in Chrome on December 14. Clearing disabled the button and print controls. Undo restored B04 with its custom height, and Redo cleared the drawer again. Add bin, reloading an empty layout and Reset grid all worked.
 
 ## 2. Check more resizing and gap cases
 
@@ -45,4 +55,6 @@ Use a separate browser profile to preserve your own design. Start each row from 
 | Repeat the width change, add an L-shaped bin, then choose Add bin again | Remaining opening measures 50.2 × 113.2 mm |
 | Use Shared divider and set B01 width to 150 | B02 grows to 254 mm. B04 and B05 remain 202 mm wide |
 | Repeat the shared width change and set B01 depth to 120 | B01 and B02 are 120 mm deep. B04 and B05 are 334.4 mm deep. B03 and B06 remain 227.2 mm deep |
-| Set a 1 × 1 grid, delete the last bin, then Undo | Empty drawer disables exports. Undo restores B01 |
+| Set a 1 × 1 grid, delete the last bin, then Undo | Empty drawer disables print exports. Undo restores B01 |
+| Set B04 height to 39 mm, then choose Layout → Remove all bins | Drawer settings stay unchanged. Undo restores six bins with B04 selected at 39 mm. Redo clears the drawer again |
+| Save a project, clear the drawer, then open the saved JSON | All six bins return. One Undo restores the empty drawer |
