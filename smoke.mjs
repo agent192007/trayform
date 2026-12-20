@@ -392,29 +392,150 @@ test("offline Trayform", async (t) => {
       assert.equal(await width(), 202);
     },
   );
-  await t.test("touchscreen drag on a 22 mm bin", async () => {
-    const mobile = await editor(browser, true);
-    await mobile.click("plan");
-    await mobile.set("Bin width", 22);
-    await mobile.set("Bin depth", 22);
-    const handle = mobile.page.getByRole("button", {
-      name: "Drag B01 right edge",
-    });
-    await handle.scrollIntoViewIfNeeded();
-    const p = await center(handle);
-    const session = await mobile.page.context().newCDPSession(mobile.page);
-    const touch = (type, touchPoints) =>
-      session.send("Input.dispatchTouchEvent", { type, touchPoints });
-    await touch("touchStart", [p]);
-    await touch("touchMove", [{ ...p, x: p.x + 25 }]);
-    await touch("touchEnd", []);
-    await mobile.page.waitForFunction(
-      () =>
-        Number(document.querySelector('[aria-label="Bin width"]').value) > 22,
-    );
-    await mobile.click("undo");
-    await mobile.dims("B01", [22, 22, 50.8]);
-  });
+  await t.test(
+    "move by name in plan and rotated 3D, cancel, snap and undo",
+    async () => {
+      const { page, click, set, download, byId } = await editor(browser);
+      const state = async () =>
+        decodeProject((await download("saveProject")).toString());
+      const name = (id) =>
+        page.getByRole("button", { name: "Select " + id, exact: true });
+      const bin = name("B01");
+      async function move(dx, dy, key) {
+        const p = await center(bin);
+        await page.mouse.move(p.x, p.y);
+        await page.mouse.down();
+        await page.mouse.move(p.x + dx, p.y + dy, { steps: 4 });
+        if (key) await page.keyboard.down(key);
+        await page.mouse.up();
+        if (key) await page.keyboard.up(key);
+      }
+      await click("plan");
+      const full = await state();
+      await move(65, 30);
+      assert.deepEqual(await state(), full);
+      assert(await byId("undo").isDisabled());
+      await set("Bin width", 100);
+      await set("Bin depth", 100);
+      await click("shared");
+      await name("B02").click();
+      const before = await state();
+      assert.equal(before.i, 1);
+      await move(32, 40, "Escape");
+      assert.deepEqual(await state(), before);
+      await move(32, 40);
+      const after = await state();
+      const { x, y } = after.bins[0];
+      assert(x > 0 && y > 0);
+      const expected = structuredClone(before);
+      expected.i = 0;
+      Object.assign(expected.bins[0], { x, y });
+      assert.deepEqual(after, expected);
+      await click("undo");
+      assert.deepEqual(await state(), before);
+      await click("redo");
+      assert.deepEqual(await state(), after);
+      await page.reload();
+      assert.deepEqual(await state(), after);
+      await click("plan");
+      const scale =
+        ((await center(name("B03"))).x - (await center(name("B02"))).x) / 202.8;
+      const nearWall = Math.round((2 - x) * scale);
+      await move(nearWall, 0);
+      assert.equal((await state()).bins[0].x, 0);
+      await click("undo");
+      await move(nearWall, 0, "Alt");
+      assert((await state()).bins[0].x > 0);
+      await click("undo", "snap");
+      await move(nearWall, 0);
+      assert((await state()).bins[0].x > 0);
+      await click("undo", "snap", "orbit");
+      const box = await byId("scene").boundingBox();
+      await page.mouse.move(box.x + 35, box.y + 45);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 110, box.y + 85, { steps: 3 });
+      await page.mouse.up();
+      await click("plus");
+      const p = await center(bin);
+      await move(14, 9);
+      const q = await center(bin);
+      assert(Math.abs(q.x - p.x - 14) < 2 && Math.abs(q.y - p.y - 9) < 2);
+      assert.notDeepEqual((await state()).bins[0], after.bins[0]);
+      await click("undo");
+      assert.deepEqual(await state(), after);
+      await click("drawer", "reset", "bins", "plan");
+      const source = await center(bin);
+      const destination = await center(name("B05"));
+      await name("B05").click();
+      await click("remove");
+      // Aim just short of an exact fit on both axes.
+      const vacancy = await state();
+      await page.mouse.move(source.x, source.y);
+      await page.mouse.down();
+      await page.mouse.move(destination.x - 2, destination.y - 2);
+      assert.deepEqual(await center(bin), destination);
+      // Keep dragging diagonally into an occupied cell, then release there.
+      await page.mouse.move(destination.x + 55, destination.y - 35, {
+        steps: 4,
+      });
+      assert.deepEqual(await center(bin), destination);
+      await page.mouse.up();
+      const placed = await state();
+      assert.deepEqual(
+        placed.bins.slice(1),
+        full.bins.filter((b) => b.id !== 1 && b.id !== 5),
+      );
+      assert(Math.abs(placed.bins[0].x - full.bins[4].x) < 1e-6);
+      assert(Math.abs(placed.bins[0].y - full.bins[4].y) < 1e-6);
+      await click("undo");
+      assert.deepEqual(await state(), vacancy);
+      await page.context().close();
+    },
+  );
+  await t.test(
+    "touchscreen resize of a 22 mm bin and name drags in both views",
+    async () => {
+      const mobile = await editor(browser, true);
+      await mobile.click("plan");
+      await mobile.set("Bin width", 22);
+      await mobile.set("Bin depth", 22);
+      const handle = mobile.page.getByRole("button", {
+        name: "Drag B01 right edge",
+      });
+      await handle.scrollIntoViewIfNeeded();
+      const p = await center(handle);
+      const session = await mobile.page.context().newCDPSession(mobile.page);
+      const touch = (type, touchPoints) =>
+        session.send("Input.dispatchTouchEvent", { type, touchPoints });
+      await touch("touchStart", [p]);
+      await touch("touchMove", [{ ...p, x: p.x + 25 }]);
+      await touch("touchEnd", []);
+      await mobile.page.waitForFunction(
+        () =>
+          Number(document.querySelector('[aria-label="Bin width"]').value) > 22,
+      );
+      await mobile.click("undo");
+      await mobile.dims("B01", [22, 22, 50.8]);
+      await mobile.set("Bin width", 100);
+      await mobile.set("Bin depth", 100);
+      const name = mobile.page.getByRole("button", {
+        name: "Select B01",
+        exact: true,
+      });
+      for (const view of ["plan", "orbit"]) {
+        await mobile.click(view);
+        const start = await center(name);
+        await touch("touchStart", [start]);
+        await touch("touchMove", [{ x: start.x + 12, y: start.y + 21 }]);
+        await touch("touchEnd", []);
+        const moved = decodeProject(
+          (await mobile.download("saveProject")).toString(),
+        );
+        assert(moved.bins[0].x > 0 && moved.bins[0].y > 0);
+        await mobile.click("undo");
+      }
+    },
+  );
 });
 async function center(locator) {
   const box = await locator.boundingBox();

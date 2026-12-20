@@ -60,11 +60,15 @@ OrcaSlicer 2.5.1 sliced a 30 × 40 × 12 mm rectangle and a 60 × 60 × 12 mm L 
 
 ## Quick regression checks
 
+Name dragging passed in offline Chrome with a mouse and simulated touch in both views. The browser tests also cover a full drawer, an exact-fit opening, snapping overrides, Escape, Undo, Redo and reload. Unit tests cover moving L-shaped bins and fitting bins into all four cutout orientations.
+
 Use a separate browser profile to preserve your own design. Start each row from **Drawer → Restore defaults** in millimeters.
 
 | Action | Expected result |
 | --- | --- |
 | Inspect the initial 3 × 2 grid | Six bins, each 202 × 227.2 × 50.8 mm |
+| Delete B05. Drag B01 into the opening, keep dragging diagonally into B06 and release | B01 stays in the last valid spot during the collision and after release. One Undo returns it to its starting corner |
+| Shrink B01 to 100 × 100 mm. Drag its name into the opening in Top view and rotated 3D. Undo once | Only B01 moves. Its size and the gaps required around it are preserved. Undo restores the position before the last drag |
 | Set B01 width to 100 in Bin only, then choose Add bin | Rectangle measures 101.2 × 227.2 mm. Square measures 101.2 × 101.2 mm |
 | Repeat the width change, add an L-shaped bin, then choose Add bin again | Remaining opening measures 50.2 × 113.2 mm |
 | Use Shared divider and set B01 width to 150 | B02 grows to 254 mm. B04 and B05 remain 202 mm wide |

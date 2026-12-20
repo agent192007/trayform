@@ -21,6 +21,7 @@ Compared with the signed-out editor at https://stlbuddy.com/drawer-organizer. Th
 | Drawer | Choose mm or inches. Enter inside dimensions or use sliders and W, D, H handles. Footprints scale proportionally. Reducing drawer height leaves 1 mm above the bins. |
 | Layout | Choose 1–48 columns and rows subject to a minimum 22 mm outside size. Changing counts rebuilds the grid. Reset grid restores equal footprints. Undo recovers the previous arrangement. |
 | Selection | Click a bin, its number, the layout list or the bin selector. The bottom bar shows outside width, depth and height. |
+| Moving | Drag a name such as **B01** in Top view or 3D view. In a full drawer, shrink or delete a bin first. You can drag across other bins to a free spot. Neighbors stay fixed even in Shared divider mode. Hold Alt or turn off snapping for precise placement. Escape cancels a drag. Undo reverses one move. |
 | Bin only | Drag any one edge in either view to create gaps. The opposite edge stays in place. Nearby edges snap unless you hold Alt or disable snapping. |
 | Shared divider | Move touching bins on both sides. A staggered row can connect multiple bins. Bins meeting only at a corner stay put. |
 | Heights | Drag H or use the height field or slider. Individual overrides survive changes to the default. Set a height back to the default to clear its override. |

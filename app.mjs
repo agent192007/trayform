@@ -27,6 +27,7 @@ import {
   size,
   control,
   dragEdge,
+  moveBin,
   setBin,
   drawerMin,
   setDrawer,
@@ -185,6 +186,34 @@ const view = preview(
     live(n);
   },
   choose,
+  (i, dx, dy, done, alt) => {
+    const start = s.bins[i];
+    if (done === "cancel" || !start) return finish(true);
+    if (done) {
+      const b = draft?.bins[i];
+      if (!b || (b.x === start.x && b.y === start.y)) {
+        finish(true);
+        if (Math.hypot(dx, dy) > 3)
+          message("No room there. Drag to open space or shrink a bin first.");
+        return;
+      }
+      mode = "bins";
+      return finish();
+    }
+    const n = structuredClone(s);
+    n.i = i;
+    const previous = draft?.i === i ? draft.bins[i] : undefined;
+    moveBin(n, i, dx, dy, $("snap").checked && !alt, previous);
+    const b = n.bins[i];
+    // Avoid rebuilding the same preview while held against a wall or bin.
+    if (previous && previous.x === b.x && previous.y === b.y) return;
+    live(n);
+    if (mode === "bins") $("pick").value = String(i);
+    const left = fmt(b.x + n.margin);
+    const back = fmt(b.y + n.margin);
+    $("hint").textContent =
+      `${label(b)} · Left ${left} · Back ${back} ${units()}`;
+  },
 );
 function commit(n) {
   if (!valid(n)) {
@@ -427,11 +456,11 @@ function render() {
     ? "Choose an open space · Preview a shape"
     : plan
       ? touch
-        ? "Drag handles to resize · Swipe to pan"
-        : "Drag handles to resize · Hold Alt to skip snapping"
+        ? "Drag names to move · Swipe to pan"
+        : "Drag names to move · Drag handles to resize · Alt skips snapping"
       : touch
-        ? "Drag to orbit · Use + and − to zoom"
-        : "Drag to orbit · Right-drag to pan · Scroll to zoom";
+        ? "Drag names to move · Drag elsewhere to orbit"
+        : "Drag names to move · Drag to orbit · Right-drag to pan · Scroll to zoom";
   $("help").textContent = shared
     ? "Move the divider and resize bins touching its opposite side."
     : "Drag one edge to make space. It stops at the nearest bin or drawer wall.";
@@ -590,6 +619,7 @@ document.onkeydown = (e) => {
     e.target.tagName !== "INPUT"
   ) {
     e.preventDefault();
+    if (draft) return;
     $(e.shiftKey ? "redo" : "undo").click();
   }
 };

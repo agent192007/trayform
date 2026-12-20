@@ -13,6 +13,7 @@ export const defaults = {
   margin: 1,
 };
 const eps = 1e-6;
+const snapDistance = 3;
 export const round = (x) => +x.toFixed(6),
   clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 export const offset = (s) => s.margin - s.gap / 2,
@@ -242,7 +243,7 @@ export function dragEdge(s, axis, end, delta, shared, snap) {
   delta = clamp(+delta.toFixed(2), low, high);
   if (snap) {
     let k = dim(axis),
-      distance = 3,
+      distance = snapDistance,
       target = delta;
     for (let point of [
       0,
@@ -263,6 +264,180 @@ export function dragEdge(s, axis, end, delta, shared, snap) {
   }
   resize(s, s.i, axis, end, delta, shared);
 }
+
+// A pair of footprint rectangles overlaps when the moving bin's origin is
+// inside this rectangle. L-shaped cutouts stay open because we use parts().
+function moveObstacles(footprint, fixed) {
+  return footprint.flatMap((part) =>
+    fixed.map((p) => ({
+      left: p.x - part.x - part.w,
+      right: p.x + p.w - part.x,
+      back: p.y - part.y - part.d,
+      front: p.y + p.d - part.y,
+    })),
+  );
+}
+
+const inside = (value, low, high) => value > low + eps && value < high - eps;
+
+function crossing(origin, delta, low, high) {
+  if (delta === 0)
+    return inside(origin, low, high) ? [-Infinity, Infinity] : null;
+  const a = (low - origin) / delta,
+    b = (high - origin) / delta;
+  return [Math.min(a, b), Math.max(a, b)];
+}
+
+function backtrack(target, toward, obstacles) {
+  const dx = toward.x - target.x,
+    dy = toward.y - target.y;
+  const ranges = [];
+  for (const { left, right, back, front } of obstacles) {
+    const x = crossing(target.x, dx, left, right);
+    const y = crossing(target.y, dy, back, front);
+    if (!x || !y) continue;
+    const start = Math.max(x[0], y[0]),
+      end = Math.min(x[1], y[1]);
+    if (start < end && end > 0 && start < 1) ranges.push([start, end]);
+  }
+
+  // Find the first open position along the line back from the requested drop.
+  // A shared boundary between two intervals is itself a valid position.
+  ranges.sort(([a], [b]) => a - b);
+  let t = 0;
+  for (const [start, end] of ranges) {
+    if (t <= start) break;
+    t = Math.max(t, end);
+  }
+  if (t > 1) return null;
+  return { x: target.x + t * dx, y: target.y + t * dy };
+}
+
+function snapCoordinates(s, axis, origin, upper, footprint, fixed) {
+  const k = dim(axis);
+  const points = [
+    0,
+    span(s, k),
+    ...fixed.flatMap((p) => [p[axis], p[axis] + p[k]]),
+  ];
+  const candidates = new Set();
+  for (const part of footprint)
+    for (const edge of [part[axis], part[axis] + part[k]])
+      for (const point of points) {
+        const coordinate = point - edge;
+        if (
+          Math.abs(coordinate - origin) < snapDistance &&
+          coordinate >= 0 &&
+          coordinate <= upper
+        )
+          candidates.add(coordinate);
+      }
+  return [...candidates].sort(
+    (a, b) => Math.abs(a - origin) - Math.abs(b - origin),
+  );
+}
+
+function closestSnap(position, pairs, fits) {
+  let best = null;
+  let distance = Infinity;
+  for (const [xs, ys] of pairs)
+    for (const x of xs) {
+      const horizontal = (x - position.x) ** 2;
+      if (horizontal >= distance) break;
+      for (const y of ys) {
+        const score = horizontal + (y - position.y) ** 2;
+        if (score >= distance) break;
+        if (fits({ x, y })) {
+          distance = score;
+          best = { x, y };
+          break;
+        }
+      }
+    }
+  return best;
+}
+
+export function moveBin(s, i, dx, dy, snap, previous) {
+  const bin = s.bins[i];
+  if (!bin || !Number.isFinite(dx) || !Number.isFinite(dy)) return;
+  const maxX = Math.max(0, span(s, "w") - bin.w),
+    maxY = Math.max(0, span(s, "d") - bin.d);
+  const target = {
+    x: clamp(bin.x + dx, 0, maxX),
+    y: clamp(bin.y + dy, 0, maxY),
+  };
+  const unchanged = (position) =>
+    Math.abs(position.x - bin.x) <= eps && Math.abs(position.y - bin.y) <= eps;
+  if (unchanged(target)) return;
+
+  // Pointer deltas are relative to the drag start. Resolve collisions from
+  // the last valid preview so an overshoot cannot send the bin back there.
+  const anchor = previous ?? bin;
+
+  const fixed = s.bins.filter((_, j) => j !== i).flatMap(parts);
+  const footprint = parts({ ...bin, x: 0, y: 0 });
+  const obstacles = moveObstacles(footprint, fixed);
+  const fits = ({ x, y }) =>
+    !obstacles.some(
+      ({ left, right, back, front }) =>
+        inside(x, left, right) && inside(y, back, front),
+    );
+  function snapped(position) {
+    if (!snap) return null;
+    const xs = snapCoordinates(s, "x", position.x, maxX, footprint, fixed);
+    const ys = snapCoordinates(s, "y", position.y, maxY, footprint, fixed);
+    return (
+      closestSnap(position, [[xs, ys]], fits) ??
+      closestSnap(
+        position,
+        [
+          [xs, [position.y]],
+          [[position.x], ys],
+        ],
+        fits,
+      )
+    );
+  }
+
+  // Both axes can require snapping to fit a tightly packed opening.
+  let position = snapped(target);
+  if (!position && fits(target)) position = target;
+  if (!position) {
+    // Try sliding along either axis first, then back along the drag direction.
+    // Keep the nearest valid result without going beyond the requested drop.
+    position = { x: anchor.x, y: anchor.y };
+    let nearest = Math.hypot(target.x - anchor.x, target.y - anchor.y);
+    for (const toward of [
+      { x: anchor.x, y: target.y },
+      { x: target.x, y: anchor.y },
+      anchor,
+    ]) {
+      const candidate = backtrack(target, toward, obstacles);
+      if (!candidate || !fits(candidate)) continue;
+      const distance = Math.hypot(
+        target.x - candidate.x,
+        target.y - candidate.y,
+      );
+      if (distance < nearest) {
+        position = candidate;
+        nearest = distance;
+      }
+    }
+    if (Math.hypot(position.x - anchor.x, position.y - anchor.y) <= eps)
+      position = anchor;
+    else position = snapped(position) ?? position;
+  }
+  if (unchanged(position)) return;
+
+  const stable = {
+    x: Math.abs(position.x - bin.x) <= eps ? bin.x : position.x,
+    y: Math.abs(position.y - bin.y) <= eps ? bin.y : position.y,
+  };
+  if (fits(stable)) position = stable;
+  bin.x = position.x;
+  bin.y = position.y;
+}
+
 // Sweep across the free area and join matching horizontal runs. Use exact
 // boundaries so a thin slice never shifts the start or end of a proposal.
 export function gaps(s) {

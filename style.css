@@ -666,6 +666,17 @@ summary {
   padding: 4px 7px;
   font-size: 11px;
 }
+.tag.movable {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+#scene.moving-bin {
+  cursor: grabbing;
+}
+#scene.moving-bin :is(.tag, .handle) {
+  pointer-events: none;
+}
 #notice:not(:empty) {
   white-space: normal;
   width: max-content;

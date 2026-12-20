@@ -1,7 +1,7 @@
 import * as T from "three";
 import { geometry } from "./model.mjs";
 import { label, offset, edge, center, span } from "./layout.mjs";
-export function preview(host, labels, select, drag, choose) {
+export function preview(host, labels, select, drag, choose, move) {
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   host.prepend(renderer.domElement);
@@ -139,6 +139,7 @@ export function preview(host, labels, select, drag, choose) {
       labels.append(el);
       if (classes === "selected")
         occupied.push([px, py, el.offsetWidth, el.offsetHeight]);
+      return el;
     }
     // Keep controls individually reachable when their projected edges cluster.
     function controlPosition(x, y, direction, width) {
@@ -168,8 +169,8 @@ export function preview(host, labels, select, drag, choose) {
       return inside(x, y);
     }
     for (let [i, b] of s.bins.entries()) {
-      if (i === index || Math.min(b.w, b.d) * scale > 48)
-        marker(
+      if (i === index || Math.min(b.w, b.d) * scale > 48) {
+        const tag = marker(
           b,
           ...center(b),
           label(b),
@@ -179,6 +180,8 @@ export function preview(host, labels, select, drag, choose) {
           () => select(i),
           i === index && !ui.proposals ? "selected" : "",
         );
+        if (!ui.proposals) enableMove(tag, i, a, t);
+      }
     }
     if (ui.proposals) {
       ui.proposals.forEach((b, i) =>
@@ -301,6 +304,32 @@ export function preview(host, labels, select, drag, choose) {
     draw();
   }
   host.oncontextmenu = (e) => e.preventDefault();
+  function enableMove(tag, bin, angle, tilt) {
+    tag.classList.add("movable");
+    tag.title = "Drag to move " + tag.textContent + " · Click to select";
+    tag.onclick = (e) => {
+      if (e.detail === 0) select(bin);
+    };
+    tag.onpointerdown = (e) => {
+      e.stopPropagation();
+      if (down || !e.isPrimary || e.button !== 0) return;
+      e.preventDefault();
+      tag.focus({ preventScroll: true });
+      host.setPointerCapture(e.pointerId);
+      down = {
+        bin,
+        pointerId: e.pointerId,
+        threshold: e.pointerType === "touch" ? 8 : 4,
+        x: e.clientX,
+        y: e.clientY,
+        alt: e.altKey,
+        scale,
+        cosAngle: Math.cos(angle),
+        sinAngle: Math.sin(angle),
+        sinTilt: Math.sin(tilt),
+      };
+    };
+  }
   host.onpointerdown = (e) => {
     if (down || !e.isPrimary || (e.button !== 0 && e.button !== 2)) return;
     host.setPointerCapture(e.pointerId);
@@ -337,10 +366,36 @@ export function preview(host, labels, select, drag, choose) {
       e.altKey,
     );
   }
+  function moveAt(e, x, y) {
+    if (!down.moved) {
+      if (Math.hypot(x, y) < down.threshold) return;
+      down.moved = true;
+      host.classList.add("moving-bin");
+    }
+    if (x === down.lastX && y === down.lastY && e.altKey === down.alt) return;
+    down.lastX = x;
+    down.lastY = y;
+    down.alt = e.altKey;
+    // Undo the vertical foreshortening and the camera's in-plane rotation.
+    const projectedY = y / down.sinTilt;
+    down.dx = (down.cosAngle * x + down.sinAngle * projectedY) / down.scale;
+    down.dy = (down.cosAngle * projectedY - down.sinAngle * x) / down.scale;
+    move(down.bin, down.dx, down.dy, false, down.alt);
+  }
+  function endMove(done) {
+    const { bin, pointerId, moved, dx = 0, dy = 0, alt } = down;
+    down = null;
+    host.classList.remove("moving-bin");
+    if (done === "cancel" && host.hasPointerCapture(pointerId))
+      host.releasePointerCapture(pointerId);
+    if (moved || done === "cancel") move(bin, dx, dy, done, alt);
+    else select(bin);
+  }
   host.onpointermove = (e) => {
     if (down?.pointerId !== e.pointerId) return;
     const x = e.clientX - down.x;
     const y = e.clientY - down.y;
+    if (down.bin !== undefined) return moveAt(e, x, y);
     if (down.axis) return resizeAt(e, x, y);
     if (!down.moved && Math.hypot(x, y) < down.threshold) return;
     down.moved = true;
@@ -357,6 +412,10 @@ export function preview(host, labels, select, drag, choose) {
   host.onpointerup = (e) => {
     if (down?.pointerId !== e.pointerId) return;
     let { axis, end, x, y, moved, select: canSelect, threshold } = down;
+    if (down.bin !== undefined) {
+      moveAt(e, e.clientX - x, e.clientY - y);
+      return endMove(true);
+    }
     if (axis) resizeAt(e, e.clientX - x, e.clientY - y);
     down = null;
     if (axis) return drag(axis, end, 0, true);
@@ -382,11 +441,19 @@ export function preview(host, labels, select, drag, choose) {
   };
   host.onpointercancel = host.onlostpointercapture = (e) => {
     if (down?.pointerId !== e.pointerId) return;
+    if (down.bin !== undefined) return endMove("cancel");
     const { axis, end } = down;
     down = null;
     if (axis) drag(axis, end, 0, "cancel");
   };
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && down?.bin !== undefined) {
+      e.preventDefault();
+      endMove("cancel");
+    }
+  });
   function magnify(f) {
+    if (down?.bin !== undefined) return;
     zoom = Math.min(4, Math.max(0.4, zoom * f));
     draw();
   }
@@ -399,6 +466,7 @@ export function preview(host, labels, select, drag, choose) {
     update,
     magnify,
     reset(plan = top) {
+      if (down?.bin !== undefined) endMove("cancel");
       top = plan;
       panX = panY = 0;
       zoom = 1;

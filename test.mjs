@@ -10,6 +10,7 @@ import {
   insert,
   size,
   dragEdge,
+  moveBin,
   setBin,
   setDrawer,
   control,
@@ -83,6 +84,171 @@ test("drag clamps, snaps and supports alt bypass", () => {
   assert.equal(size(s, s.bins[0])[0], 202);
   assert.equal(control(s, 0, "w", true).max, 382);
 });
+
+function moveFixture(bins) {
+  return {
+    ...defaults,
+    w: 201.2,
+    d: 121.2,
+    i: 1,
+    bins: bins.map((b, i) => ({
+      id: i + 4,
+      w: 30,
+      d: 30,
+      h: defaults.height,
+      ...b,
+    })),
+  };
+}
+
+test("moving a bin reaches open space across occupied space and clamps to the drawer", () => {
+  const s = moveFixture([
+    { x: 2, y: 20, h: 40, custom: true },
+    { x: 50, y: 20 },
+  ]);
+  const original = structuredClone(s);
+  assert(valid(s));
+  moveBin(s, 0, 83, 0, false);
+  assert.deepEqual(s, {
+    ...original,
+    bins: [{ ...original.bins[0], x: 85 }, original.bins[1]],
+  });
+  assert(valid(s));
+
+  moveBin(s, 0, 1000, 1000, false);
+  assert.deepEqual([s.bins[0].x, s.bins[0].y], [170, 90]);
+  assert(valid(s));
+});
+
+test("a blocked bin slides along the obstacle and stays put in a full grid", () => {
+  const s = moveFixture([
+    { x: 0, y: 20 },
+    { x: 60, y: 25 },
+  ]);
+  moveBin(s, 0, 35, 15, false);
+  assert.deepEqual([s.bins[0].x, s.bins[0].y], [30, 35]);
+  assert(valid(s));
+
+  const full = fresh();
+  const original = structuredClone(full);
+  moveBin(full, 0, 30, 20, true);
+  assert.deepEqual(full, original);
+});
+
+test("bin movement snaps to drawer and bin edges, respecting the gap and bypass", () => {
+  const original = moveFixture([
+    { x: 0, y: 20 },
+    { x: 80, y: 10 },
+  ]);
+  const s = structuredClone(original);
+  moveBin(s, 0, 48, -19, false);
+  assert.deepEqual([s.bins[0].x, s.bins[0].y], [48, 1]);
+  assert(valid(s));
+
+  moveBin(original, 0, 48, -19, true);
+  assert.deepEqual([original.bins[0].x, original.bins[0].y], [50, 0]);
+  assert.equal(
+    original.bins[1].x - original.bins[0].x,
+    size(original, original.bins[0])[0] + original.gap,
+  );
+  assert(valid(original));
+
+  const threshold = moveFixture([
+    { x: 0, y: 20 },
+    { x: 80, y: 10 },
+  ]);
+  moveBin(threshold, 0, 47, -17, true);
+  assert.deepEqual([threshold.bins[0].x, threshold.bins[0].y], [47, 3]);
+  assert(valid(threshold));
+});
+
+test("snapping on both axes reaches a tightly packed vacant cell", () => {
+  for (const dx of [-1, 1]) {
+    for (const dy of [-2, 2]) {
+      const s = fresh();
+      const [opening] = s.bins.splice(4, 1);
+      moveBin(s, 0, opening.x + dx, opening.y + dy, true);
+      assert.deepEqual([s.bins[0].x, s.bins[0].y], [opening.x, opening.y]);
+      assert(valid(s));
+    }
+  }
+});
+
+test("a blocked drag keeps the last open cell until another drop fits", () => {
+  const s = fresh();
+  const [opening] = s.bins.splice(4, 1);
+  const [next] = s.bins.splice(2, 1);
+  const start = s.bins[0];
+  let previous = { x: start.x, y: start.y };
+
+  for (const [target, expected] of [
+    [{ x: opening.x - 1, y: opening.y - 2 }, opening],
+    [{ x: opening.x + 60, y: opening.y - 30 }, opening],
+    [next, next],
+  ]) {
+    const draft = structuredClone(s);
+    moveBin(draft, 0, target.x - start.x, target.y - start.y, true, previous);
+    previous = { x: draft.bins[0].x, y: draft.bins[0].y };
+    assert.deepEqual(previous, { x: expected.x, y: expected.y });
+    assert(valid(draft));
+  }
+});
+
+test("bin movement ignores floating-point noise", () => {
+  const s = moveFixture([
+    { x: 0, y: 28.5 },
+    { x: 80, y: 10 },
+  ]);
+  const original = structuredClone(s);
+  moveBin(s, 0, Number.EPSILON, -Number.EPSILON, true);
+  assert.deepEqual(s, original);
+  moveBin(s, 0, 1e-9, 20, false);
+  assert.equal(s.bins[0].x, original.bins[0].x);
+  assert.equal(s.bins[0].y, original.bins[0].y + 20);
+  assert(valid(s));
+});
+
+test("moving bins recognizes every corner cutout and preserves a moved L", () => {
+  for (const right of [false, true]) {
+    for (const front of [false, true]) {
+      const x = right ? 110 : 70;
+      const y = front ? 40 : 0;
+      const s = moveFixture([
+        { x: 0, y: 0 },
+        { x: 70, y: 0, w: 80, d: 80, cut: { w: 40, d: 40, right, front } },
+      ]);
+      moveBin(s, 0, x, y, false);
+      assert.deepEqual([s.bins[0].x, s.bins[0].y], [x, y]);
+      assert(valid(s));
+      moveBin(s, 0, right ? -5 : 15, 0, false);
+      assert.equal(s.bins[0].x, right ? x : x + 10);
+      assert(valid(s));
+    }
+  }
+
+  const s = moveFixture([
+    {
+      x: 0,
+      y: 0,
+      w: 80,
+      d: 80,
+      cut: { w: 40, d: 40, right: true, front: true },
+    },
+    { x: 140, y: 60 },
+  ]);
+  const l = s.bins[0];
+  const cut = l.cut;
+  const original = structuredClone(s);
+  moveBin(s, 0, 100, 20, false);
+  assert.deepEqual(s, {
+    ...original,
+    bins: [{ ...original.bins[0], x: 100, y: 20 }, original.bins[1]],
+  });
+  assert.equal(s.bins[0], l);
+  assert.equal(s.bins[0].cut, cut);
+  assert(valid(s));
+});
+
 test("independent rectangular gaps, square and nested L cutout", () => {
   let s = fresh();
   assert.equal(gaps(s).length, 0);

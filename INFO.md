@@ -42,8 +42,8 @@ Open project accepts files up to 4 MiB. If the browser cannot read its saved lay
 | [app.mjs](app.mjs) | Form controls, live drafts, validation on commit, 80-step undo history, local storage and ZIP downloads |
 | [project.mjs](project.mjs) | Versioned JSON project files, legacy layout migration and validation |
 | [bed.mjs](bed.mjs) | Tests both footprint orientations. Browser preference `trayform.printBed` stores width and depth in millimeters. |
-| [layout.mjs](layout.mjs) | Physical dimensions, grids, shared dividers, snapping, collisions and gap proposals |
-| [preview.mjs](preview.mjs) | Three.js camera, bin selection and mapping pointer movement to dimensions |
+| [layout.mjs](layout.mjs) | Physical dimensions, grids, shared dividers, bin movement, snapping, collisions and gap proposals |
+| [preview.mjs](preview.mjs) | Three.js camera, bin selection, resize handles and conversion of name drags to drawer coordinates |
 | [model.mjs](model.mjs) | Rounded outlines, printable shell geometry shared with the preview and binary STL export |
 | [guide.mjs](guide.mjs) | Numbered diagrams, dimensions and PDF/HTML guides |
 | [template.html](template.html), [style.css](style.css) | Source markup and styling |
