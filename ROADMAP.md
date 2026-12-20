@@ -4,9 +4,9 @@ This is a proposed order of work. Start with [the setup guide](INFO.md). Update 
 
 ## Working baseline
 
-**December 14, 2026.** The offline editor supports editable project files and clearing a drawer in one step. All 12 automated tests passed and the offline bundle rebuilt successfully. The [README](README.md) describes the current controls. The reference editor was checked while signed out. Its downloadable files required sign-in, and physical prints have not been tested.
+**December 15, 2026.** The candidate build passed 18 automated tests and seven offline browser scenarios. See the [README](README.md) for controls. Reference checks used the signed-out editor. Its downloads required sign-in.
 
-**Next milestone** is [resizing and gap detection](#2-check-more-resizing-and-gap-cases).
+**Physical printing passed**, as confirmed by the user. The [print record](#3-verify-real-prints) still needs the printer settings and measured dimensions.
 
 ## 1. Move editable projects between PCs
 
@@ -27,22 +27,36 @@ Verified in Chrome on December 14. Clearing disabled the button and print contro
 
 ## 2. Check more resizing and gap cases
 
-The original issue was how bins move and how new bins occupy free space. Trayform uses its own gap search and snapping rules. Prioritize reproducible differences.
+**Completed December 15, 2026.** Reference comparisons used millimeters, 1 mm wall clearance and 0.8 mm between bins. Start from a 609.6 × 457.2 mm drawer with a 3 × 2 grid unless specified.
 
-- [ ] Compare narrow strips, stepped gaps, multiple disconnected openings and touching L-shaped bins with the [reference editor](https://stlbuddy.com/drawer-organizer). Record starting dimensions, actions and expected choices for each mismatch.
-- [ ] Add a failing case to `test.mjs` before adjusting `gaps()`, `divider()` or `limits()` in `layout.mjs`. Ensure every proposed bin fits and Undo reverses a drag in one step.
-- [ ] Check numeric entry, sliders and handle drags in both views. Include high zoom, rotated cameras, small bins, touch input and Alt to bypass snapping.
+- [x] Compare narrow, stepped, disconnected and touching L cases with the [reference editor](https://stlbuddy.com/drawer-organizer).
+- [x] Reproduce failures before fixing narrow L proposals, stepped space, fractional boundaries and shared L corners. Validate proposed placements and one-step Undo.
+- [x] Test numeric entry, sliders and handle drags in both views, high zoom with panning, rotated cameras, Alt on release and a 22 mm bin using emulated touch.
+
+| Reproduction | Expected and verified behavior |
+| --- | --- |
+| Change B01 width in Bin only to 179.3, 179.2, 157.2 and 156.4 mm in turn | A 21.9 mm gap is too small. A 22 mm or 44 mm gap offers rectangle and square. A 44.8 mm gap also allows an L. |
+| Set B01 width to 100 and B03 width to 120 | Two openings measure 101.2 × 227.2 and 81.2 × 227.2 mm. |
+| Use a 121.2 × 101.2 drawer with a 2 × 2 grid. In Shared divider set B01 and B04 widths to 29.2. In Bin only set B01–B04 depths to 44.2, 24.2, 44.2 and 64.2 | Three shallow strips together offer a 59.2 × 29.2 rectangle or 29.2 mm square. |
+| Shrink B01 to 100 × 100 and add the proposed L. Repeat on B02. Set B07 width to 160 in Shared divider | B08 grows to 244 mm, B02 to 142 mm and B01 stays 100 mm. The inner corner stays in place and the opening remains filled. |
 
 ## 3. Verify real prints
 
-- [ ] Open a rectangular STL and an L-shaped STL in a slicer. Check the reported dimensions, bottom layer, walls, inside corners and any mesh repair warnings.
-- [ ] Print a small pair of neighboring bins. Record printer, material, nozzle, expected and measured dimensions, and whether the pair fits. Keep clearance defaults unchanged until measurements support a change.
-- [ ] Replace the fixed 256 × 256 mm warning with configurable bed dimensions. Test a bin that fits only after a 90-degree rotation and one that exceeds both orientations.
+- [x] Open a rectangular STL and an L-shaped STL in a slicer. Check the reported dimensions, bottom layer, walls, inside corners and any mesh repair warnings.
+- [x] Print the neighboring test bins. The user reported that physical printing passed.
+- [ ] Complete the print record with the printer model, material, nozzle size, actual dimensions of each bin and a note on how they fit side by side.
+- [x] Replace the fixed 256 × 256 mm warning with configurable bed dimensions. Test a bin that fits only after a 90-degree rotation and one that exceeds both orientations.
+
+OrcaSlicer 2.5.1 sliced a 30 × 40 × 12 mm rectangle and a 60 × 60 × 12 mm L with a 0.4 mm nozzle and 0.2 mm layers. The CLI reported no repair warnings. Toolpath extents including extrusion width matched both footprints. Both floors reached 2 mm at layer 10. Layers 11–60 had inner and outer contours consistent with 2 mm walls. The L retained its rounded inside corner. In the editor and both guides, a 202 × 227.2 mm bin needs rotation on a 256 × 210 bed and exceeds a 200 × 210 bed.
+
+**Test kit targets.** The 62.8 × 42 × 16 mm drawer holds two bins in one row. Each bin has a nominal size of 30 × 40 × 12 mm at 100% scale, with a 5 mm corner radius. The design allows 1 mm at each side wall and 0.8 mm between bins.
 
 ## 4. Automate release checks
 
-- [ ] Run `npm ci`, `npm test` and `npm run build` in a clean checkout. Compare the tracked bundle using `git diff --exit-code -- index.html`. Check line endings if Windows reports a modified file with an empty diff.
-- [ ] Add a browser smoke test for the cases below. Verify the downloaded ZIP has one STL per bin, a readable PDF and an HTML guide with matching IDs.
+**Completed December 15, 2026.** Ran npm ci and npm run verify in an isolated checkout with the candidate files staged there. Git reported a Windows line-ending warning and an empty bundle diff. The browser checks compare every STL against the project mesh and read IDs and dimensions from both guides.
+
+- [x] Run `npm ci`, `npm test` and `npm run build` in a clean checkout. Compare the tracked bundle using `git diff --exit-code -- index.html`. Check line endings if Windows reports a modified file with an empty diff.
+- [x] Add a browser smoke test for the cases below. Verify the downloaded ZIP has one STL per bin, a readable PDF and an HTML guide with matching IDs.
 
 ## Quick regression checks
 

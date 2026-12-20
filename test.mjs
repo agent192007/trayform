@@ -16,6 +16,7 @@ import {
   drawerMin,
 } from "./layout.mjs";
 import { pdf } from "./guide.mjs";
+import { bedFit, validBed } from "./bed.mjs";
 import { decodeProject, encodeProject } from "./project.mjs";
 import { PDFDocument } from "pdf-lib";
 import { unzipSync } from "fflate";
@@ -100,6 +101,110 @@ test("independent rectangular gaps, square and nested L cutout", () => {
   s.bins.splice(3, 1);
   insert(s, gaps(s)[0].Rectangle);
   assert.equal(s.bins.at(-1).id, 2);
+});
+
+test("gap choices respect the minimum width for every arm of a new L", () => {
+  for (let [width, expected] of [
+    [179.3, []],
+    [179.2, ["Rectangle", "Square"]],
+    [157.2, ["Rectangle", "Square"]],
+    [156.4, ["Rectangle", "Square", "L-shaped"]],
+  ]) {
+    const s = fresh();
+    setBin(s, "w", width, false);
+    assert.deepEqual(
+      Object.keys(gaps(s)[0] ?? {}),
+      expected,
+      `B01 width ${width}`,
+    );
+  }
+});
+
+test("disconnected openings keep distinct sizes and every shape fits", () => {
+  const s = fresh();
+  setBin(s, "w", 100, false);
+  s.i = 2;
+  setBin(s, "w", 120, false);
+  const openings = gaps(s);
+  assert.deepEqual(
+    openings.map((g) => size(s, g.Rectangle)),
+    [
+      [101.2, 227.2, 50.8],
+      [81.2, 227.2, 50.8],
+    ],
+  );
+  for (const opening of openings)
+    for (const bin of Object.values(opening))
+      assert(valid({ ...s, bins: [...s.bins, bin] }));
+});
+
+test("a stepped opening can fit across several individually shallow strips", () => {
+  const s = {
+    ...defaults,
+    w: 121.2,
+    d: 101.2,
+    i: 0,
+    bins: [
+      [0, 0, 30, 45],
+      [30, 0, 90, 25],
+      [0, 55, 90, 45],
+      [90, 35, 30, 65],
+    ].map(([x, y, w, d], i) => ({ id: i + 1, x, y, w, d, h: defaults.height })),
+  };
+  assert(valid(s));
+  const openings = gaps(s);
+  assert.deepEqual(
+    openings.map((g) => size(s, g.Rectangle)),
+    [[59.2, 29.2, 50.8]],
+  );
+  for (const bin of Object.values(openings[0]))
+    assert(valid({ ...s, bins: [...s.bins, bin] }));
+});
+
+test("gap proposals fit across nearly coincident fractional edges", () => {
+  const s = {
+    ...defaults,
+    w: 225.2,
+    d: 231.2,
+    i: 0,
+    bins: [
+      { x: 80, y: 0, w: 70, d: 125 },
+      { x: 0, y: 50, w: 27, d: 59.99999949 },
+      { x: 80, y: 125, w: 110, d: 26.5 },
+      {
+        x: 27,
+        y: 50,
+        w: 53,
+        d: 60.0000002,
+        cut: { right: true, front: true, w: 37, d: 15 },
+      },
+    ].map((bin, i) => ({ ...bin, id: i + 1, h: defaults.height })),
+  };
+  assert(valid(s));
+  const openings = gaps(s);
+  assert(openings.some((g) => g["L-shaped"]));
+  for (const opening of openings)
+    for (const bin of Object.values(opening))
+      assert(valid({ ...s, bins: [...s.bins, bin] }), JSON.stringify(bin));
+});
+
+test("moving a shared divider keeps the inner corner of touching L bins anchored", () => {
+  const s = fresh();
+  for (const i of [0, 1]) {
+    s.i = i;
+    setBin(s, "w", 100, false);
+    setBin(s, "d", 100, false);
+    insert(s, gaps(s)[0]["L-shaped"]);
+  }
+  s.i = 6;
+  assert.equal(control(s, s.i, "w", true).min, 122.8);
+  setBin(s, "w", 160, true);
+  assert.deepEqual(
+    [0, 1, 6, 7].map((i) => size(s, s.bins[i])[0]),
+    [100, 142, 160, 244],
+  );
+  assert(valid(s));
+  assert.deepEqual(gaps(s), []);
 });
 
 test("project files preserve editable layouts, nested cutouts and selection", () => {
@@ -226,6 +331,18 @@ test("fit allowances scale layout, minimum size and height", () => {
   insert(s, gaps(s)[0].Rectangle);
   assert(valid(s));
   assert.equal(s.bins[0].id, 1);
+});
+test("bed fit uses actual outside dimensions and checks both orientations", () => {
+  const s = fresh();
+  const b = s.bins[0];
+  assert.equal(bedFit(s, b), "fits");
+  assert.equal(bedFit(s, b, { w: 202, d: 227.2 }), "fits");
+  assert.equal(bedFit(s, b, { w: 227.2, d: 202 }), "rotate");
+  assert.equal(bedFit(s, b, { w: 227.19, d: 202 }), "oversize");
+  assert(validBed({ w: 250, d: 210 }));
+  for (const w of [0, NaN, Infinity, "250", 10001]) {
+    assert.equal(validBed({ w, d: 210 }), false);
+  }
 });
 test("PDF guide and kit", async () => {
   let s = fresh();

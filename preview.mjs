@@ -60,6 +60,8 @@ export function preview(host, labels, select, drag, choose) {
     camera.updateProjectionMatrix();
     renderer.render(scene, camera);
     labels.replaceChildren();
+    const controlSize = matchMedia("(any-pointer: coarse)").matches ? 34 : 24;
+    const occupied = [];
     function marker(b, x, y, text, title, axis, end, action, classes) {
       let v = new T.Vector3(
         b.x + x + offset(s) - s.w / 2,
@@ -67,11 +69,8 @@ export function preview(host, labels, select, drag, choose) {
         b.h - s.h / 2,
       ).project(camera);
       let el = document.createElement("button");
-      el.style.left = (v.x + 1) * 50 + "%";
-      el.style.top = (1 - v.y) * 50 + "%";
-      if (axis === "h" && v.y <= 1 && v.y >= -1)
-        el.style.top =
-          Math.min(h - 14, Math.max(14, ((1 - v.y) * h) / 2)) + "px";
+      let px = ((v.x + 1) * w) / 2;
+      let py = ((1 - v.y) * h) / 2;
       el.textContent = text;
       el.title = title;
       el.ariaLabel = title;
@@ -110,14 +109,63 @@ export function preview(host, labels, select, drag, choose) {
           Math.abs(dir[0]) > Math.abs(dir[1]) ? "ew-resize" : "ns-resize";
         el.onpointerdown = (e) => {
           e.stopPropagation();
+          if (down || !e.isPrimary || e.button !== 0) return;
+          e.preventDefault();
+          el.focus({ preventScroll: true });
           host.setPointerCapture(e.pointerId);
-          down = { axis, end, dir, scale, x: e.clientX, y: e.clientY };
+          down = {
+            pointerId: e.pointerId,
+            axis,
+            end,
+            dir,
+            scale,
+            x: e.clientX,
+            y: e.clientY,
+            alt: e.altKey,
+          };
         };
+        if (px >= 0 && px <= w && py >= 0 && py <= h) {
+          let direction = Math.atan2(dir[1], dir[0]);
+          if (end === 0) direction += Math.PI;
+          const width = axis === "h" ? Math.max(30, controlSize) : controlSize;
+          [px, py] = controlPosition(px, py, direction, width);
+        }
       } else {
         el.className = "tag " + classes;
         el.onclick = action;
       }
+      el.style.left = px + "px";
+      el.style.top = py + "px";
       labels.append(el);
+      if (classes === "selected")
+        occupied.push([px, py, el.offsetWidth, el.offsetHeight]);
+    }
+    // Keep controls individually reachable when their projected edges cluster.
+    function controlPosition(x, y, direction, width) {
+      const inside = (cx, cy) => [
+        Math.max(width / 2, Math.min(w - width / 2, cx)),
+        Math.max(controlSize / 2, Math.min(h - controlSize / 2, cy)),
+      ];
+      const clear = (cx, cy) =>
+        occupied.every(
+          ([ox, oy, ow, oh]) =>
+            Math.abs(cx - ox) >= (width + ow) / 2 + 2 ||
+            Math.abs(cy - oy) >= (controlSize + oh) / 2 + 2,
+        );
+      for (let radius of [0, 12, 24, 36, 48, 60]) {
+        for (let step of [0, 1, -1, 2, -2, 3, -3, 4]) {
+          const a = direction + (step * Math.PI) / 4;
+          const [cx, cy] = inside(
+            x + Math.cos(a) * radius,
+            y + Math.sin(a) * radius,
+          );
+          if (clear(cx, cy)) {
+            occupied.push([cx, cy, width, controlSize]);
+            return [cx, cy];
+          }
+        }
+      }
+      return inside(x, y);
     }
     for (let [i, b] of s.bins.entries()) {
       if (i === index || Math.min(b.w, b.d) * scale > 48)
@@ -254,9 +302,13 @@ export function preview(host, labels, select, drag, choose) {
   }
   host.oncontextmenu = (e) => e.preventDefault();
   host.onpointerdown = (e) => {
+    if (down || !e.isPrimary || (e.button !== 0 && e.button !== 2)) return;
     host.setPointerCapture(e.pointerId);
     down = {
-      pan: e.button === 2,
+      pointerId: e.pointerId,
+      pan: e.button === 2 || (top && e.pointerType === "touch"),
+      select: e.button === 0,
+      threshold: e.pointerType === "touch" ? 8 : 4,
       panX,
       panY,
       x: e.clientX,
@@ -265,21 +317,34 @@ export function preview(host, labels, select, drag, choose) {
       tilt,
     };
   };
+  function resizeAt(e, x, y) {
+    if (
+      x === (down.lastX ?? 0) &&
+      y === (down.lastY ?? 0) &&
+      e.altKey === down.alt
+    )
+      return;
+    down.lastX = x;
+    down.lastY = y;
+    down.alt = e.altKey;
+    drag(
+      down.axis,
+      down.end,
+      ((down.dir[0] * x + down.dir[1] * y) /
+        (down.scale * (down.dir[0] ** 2 + down.dir[1] ** 2))) *
+        (ui.drawer && down.axis !== "h" ? 2 : 1),
+      false,
+      e.altKey,
+    );
+  }
   host.onpointermove = (e) => {
-    if (!down) return;
-    let x = e.clientX - down.x,
-      y = e.clientY - down.y;
-    if (down.axis) {
-      drag(
-        down.axis,
-        down.end,
-        ((down.dir[0] * x + down.dir[1] * y) /
-          (down.scale * (down.dir[0] ** 2 + down.dir[1] ** 2))) *
-          (ui.drawer && down.axis !== "h" ? 2 : 1),
-        false,
-        e.altKey,
-      );
-    } else if (down.pan) {
+    if (down?.pointerId !== e.pointerId) return;
+    const x = e.clientX - down.x;
+    const y = e.clientY - down.y;
+    if (down.axis) return resizeAt(e, x, y);
+    if (!down.moved && Math.hypot(x, y) < down.threshold) return;
+    down.moved = true;
+    if (down.pan) {
       panX = down.panX + x;
       panY = down.panY + y;
       draw();
@@ -290,11 +355,16 @@ export function preview(host, labels, select, drag, choose) {
     }
   };
   host.onpointerup = (e) => {
-    if (!down) return;
-    let { axis, end, x, y } = down;
+    if (down?.pointerId !== e.pointerId) return;
+    let { axis, end, x, y, moved, select: canSelect, threshold } = down;
+    if (axis) resizeAt(e, e.clientX - x, e.clientY - y);
     down = null;
     if (axis) return drag(axis, end, 0, true);
-    if (Math.hypot(e.clientX - x, e.clientY - y) < 4) {
+    if (
+      canSelect &&
+      !moved &&
+      Math.hypot(e.clientX - x, e.clientY - y) < threshold
+    ) {
       let r = host.getBoundingClientRect(),
         ray = new T.Raycaster();
       ray.setFromCamera(
@@ -310,9 +380,11 @@ export function preview(host, labels, select, drag, choose) {
       if (hit) select(meshes.indexOf(hit.object));
     }
   };
-  host.onpointercancel = () => {
-    if (down?.axis) drag(null, null, 0, "cancel");
+  host.onpointercancel = host.onlostpointercapture = (e) => {
+    if (down?.pointerId !== e.pointerId) return;
+    const { axis, end } = down;
     down = null;
+    if (axis) drag(axis, end, 0, "cancel");
   };
   function magnify(f) {
     zoom = Math.min(4, Math.max(0.4, zoom * f));

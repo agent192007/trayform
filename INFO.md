@@ -41,17 +41,21 @@ Open project accepts files up to 4 MiB. If the browser cannot read its saved lay
 | --- | --- |
 | [app.mjs](app.mjs) | Form controls, live drafts, validation on commit, 80-step undo history, local storage and ZIP downloads |
 | [project.mjs](project.mjs) | Versioned JSON project files, legacy layout migration and validation |
+| [bed.mjs](bed.mjs) | Tests both footprint orientations. Browser preference `trayform.printBed` stores width and depth in millimeters. |
 | [layout.mjs](layout.mjs) | Physical dimensions, grids, shared dividers, snapping, collisions and gap proposals |
 | [preview.mjs](preview.mjs) | Three.js camera, bin selection and mapping pointer movement to dimensions |
 | [model.mjs](model.mjs) | Rounded outlines, printable shell geometry shared with the preview and binary STL export |
 | [guide.mjs](guide.mjs) | Numbered diagrams, dimensions and PDF/HTML guides |
 | [template.html](template.html), [style.css](style.css) | Source markup and styling |
 | [build.mjs](build.mjs), [serve.mjs](serve.mjs) | Offline bundling and optional local server |
+| [smoke.mjs](smoke.mjs) | Isolated offline Chrome tests including simulated touch input, project transfer and downloaded kits |
 | [test.mjs](test.mjs) | Geometry, fit, interaction math, placement and guide tests |
 
 Dimensions are stored in millimeters. X increases to the right and Y toward the drawer front. Each bin footprint includes half the gap on each side. Use `size(s, b)` for printable dimensions. The selection `s.i` indexes the array, while `b.id` identifies a print file. A deleted ID can be reused. An L-shaped bin stores a corner cutout and `parts()` splits it into two rectangles for collision checks.
 
 ## Verify and hand off changes
+
+On a fresh checkout with Chrome installed, run `npm ci` then `npm run verify`. This runs the unit tests, rebuilds the offline file, checks `git diff --exit-code -- index.html` against the Git index and runs the browser suite. During development, use `npm run build` then `npm run smoke` to test a changed bundle before staging. Tests run against the local file in temporary profiles with networking disabled. Set `TRAYFORM_BROWSER` to `msedge` for installed Edge.
 
 Run `npm test` and rebuild. For an optional check of a real exported kit, set `$env:KIT` to the full path of a Trayform ZIP, run `npm test`, then run `Remove-Item Env:KIT` to clear the variable. The ZIP check is skipped when the variable is unset.
 

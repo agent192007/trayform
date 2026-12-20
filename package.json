@@ -5,7 +5,9 @@
   "scripts": {
     "test": "node --test test.mjs",
     "build": "node build.mjs",
-    "start": "node serve.mjs"
+    "start": "node serve.mjs",
+    "smoke": "node --test smoke.mjs",
+    "verify": "npm test && npm run build && git diff --exit-code -- index.html && npm run smoke"
   },
   "keywords": [],
   "author": "",
@@ -20,6 +22,7 @@
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
+    "playwright": "^1.66.0",
     "prettier": "^3.10.2"
   }
 }

@@ -38,6 +38,7 @@ import {
   gaps,
 } from "./layout.mjs";
 import { guide, pdf } from "./guide.mjs";
+import { bedFit, defaultBed, validBed } from "./bed.mjs";
 import { preview } from "./preview.mjs";
 import { decodeProject, encodeProject } from "./project.mjs";
 createIcons({
@@ -78,6 +79,14 @@ try {
 } catch {
   // Preserve an unreadable or newer layout instead of replacing it with defaults.
   autosave = false;
+}
+const bedStorageKey = "trayform.printBed";
+let bed = defaultBed;
+try {
+  const savedBed = JSON.parse(localStorage.getItem(bedStorageKey));
+  if (validBed(savedBed)) bed = savedBed;
+} catch {
+  // Keep using the default bed if browser storage is unavailable.
 }
 
 let mode = "bins",
@@ -131,11 +140,11 @@ function update(n) {
     : "No bins yet · Add bin";
   $("single").hidden = !b;
 }
-function live(n) {
+function live(n, movingRange) {
   if (valid(n)) {
     draft = n;
     update(n);
-    refreshFields(n);
+    refreshFields(n, movingRange);
     const dims =
       mode === "drawer"
         ? [n.w, n.d, n.h]
@@ -157,6 +166,7 @@ const view = preview(
   select,
   (axis, end, delta, done, alt) => {
     if (done) return finish(done === "cancel");
+    if (!delta) return live(s);
     let n = structuredClone(s);
     if (mode === "drawer") {
       let k = { x: "w", y: "d", h: "h" }[axis];
@@ -200,7 +210,7 @@ function change(fn) {
   fn(n);
   commit(n);
 }
-function fields(id, items, action) {
+function fields(id, items, action, movingRange) {
   let count = id === "counts",
     el = $(id);
   items.forEach(([key, title, value, min, max, slider], i) => {
@@ -251,7 +261,7 @@ function fields(id, items, action) {
       btn.onclick = () => apply(+input.value + (j ? 1 : -1));
     });
     if (!count) l.querySelector("span").textContent = units();
-    if (range) {
+    if (range && range !== movingRange) {
       range.min = min;
       range.max = max;
       range.value = value;
@@ -259,7 +269,7 @@ function fields(id, items, action) {
       range.oninput = () => {
         let n = structuredClone(s);
         action(n, key, clamp(+range.valueAsNumber.toFixed(2), min, max));
-        live(n);
+        live(n, range);
       };
       range.onchange = () => finish();
       range.onpointerup = () => {
@@ -269,9 +279,12 @@ function fields(id, items, action) {
     }
   });
 }
-function refreshFields(n) {
+function refreshFields(n, movingRange) {
+  // Keep the active slider's mapping to the original layout until it commits.
+  const updateFields = (id, items, action) =>
+    fields(id, items, action, movingRange);
   if (mode === "drawer") {
-    fields(
+    updateFields(
       "dims",
       [
         ["w", "Drawer width", n.w, drawerMin(n, "w"), 2000, true],
@@ -281,7 +294,7 @@ function refreshFields(n) {
       setDrawer,
     );
   } else if (mode === "layout") {
-    fields(
+    updateFields(
       "counts",
       [
         ["cols", "Columns", n.cols, 1, 48],
@@ -295,7 +308,7 @@ function refreshFields(n) {
   } else {
     if (n.bins.length) {
       let vals = size(n, n.bins[n.i]);
-      fields(
+      updateFields(
         "part",
         ["w", "d", "h"].map((k, j) => {
           let c = control(n, n.i, k, shared);
@@ -311,7 +324,7 @@ function refreshFields(n) {
         (a, k, v) => setBin(a, k, v, shared),
       );
     }
-    fields(
+    updateFields(
       "all",
       [
         ["height", "Default height", n.height, minH(n), n.h - 1],
@@ -322,7 +335,7 @@ function refreshFields(n) {
         if (k === "height") for (let b of a.bins) if (!b.custom) b.h = v;
       },
     );
-    fields(
+    updateFields(
       "fitFields",
       [
         ["margin", "Gap at drawer walls", n.margin, 0.2, 6],
@@ -332,6 +345,45 @@ function refreshFields(n) {
       ],
       setDrawer,
     );
+  }
+}
+function printBedFields() {
+  for (const [key, input] of [
+    ["w", $("bedWidth")],
+    ["d", $("bedDepth")],
+  ]) {
+    input.value = fmt(bed[key]);
+    input.nextElementSibling.textContent = units();
+    input.onkeydown = (e) => {
+      if (e.key === "Enter") input.blur();
+    };
+    input.onchange = () => {
+      const value = input.valueAsNumber;
+      const mm =
+        value === fmt(1)
+          ? 1
+          : value === fmt(10000)
+            ? 10000
+            : +(value * unit).toFixed(5);
+      const next = { ...bed, [key]: mm };
+      if (validBed(next)) {
+        bed = next;
+        try {
+          localStorage.setItem(bedStorageKey, JSON.stringify(bed));
+        } catch {
+          message("The print bed setting is saved for this session only.");
+        }
+      } else {
+        message(
+          "Print bed dimensions must be " +
+            measurement([1]) +
+            " to " +
+            measurement([10000]) +
+            ".",
+        );
+      }
+      render();
+    };
   }
 }
 function rebuild(n) {
@@ -370,11 +422,16 @@ function render() {
   $("redo").disabled = !future.length;
   $("removeAll").disabled = empty;
   $("kit").disabled = $("guide").disabled = empty;
+  const touch = matchMedia("(pointer: coarse)").matches;
   $("hint").textContent = spaces
     ? "Choose an open space · Preview a shape"
     : plan
-      ? "Drag handles to resize · Hold Alt to skip snapping"
-      : "Drag to orbit · Right-drag to pan · Scroll to zoom";
+      ? touch
+        ? "Drag handles to resize · Swipe to pan"
+        : "Drag handles to resize · Hold Alt to skip snapping"
+      : touch
+        ? "Drag to orbit · Use + and − to zoom"
+        : "Drag to orbit · Right-drag to pan · Scroll to zoom";
   $("help").textContent = shared
     ? "Move the divider and resize bins touching its opposite side."
     : "Drag one edge to make space. It stops at the nearest bin or drawer wall.";
@@ -414,14 +471,30 @@ function render() {
       $("proposed").textContent = measurement(size(s, spaces[chosen][shape]));
     }
   }
-  let big = s.bins.filter((b) => Math.max(b.w, b.d) - s.gap > 256);
-  $("warning").textContent = big.length
-    ? big.slice(0, 4).map(label).join(", ") +
-      (big.length > 4 ? " and " + (big.length - 4) + " more" : "") +
+  const oversized = [];
+  const rotated = [];
+  for (let b of s.bins) {
+    const fit = bedFit(s, b, bed);
+    if (fit === "oversize") oversized.push(b);
+    if (fit === "rotate") rotated.push(b);
+  }
+  const binNames = (bins) =>
+    bins.slice(0, 4).map(label).join(", ") +
+    (bins.length > 4 ? " and " + (bins.length - 4) + " more" : "");
+  $("warning").textContent = oversized.length
+    ? binNames(oversized) +
       " exceed" +
-      (big.length === 1 ? "s" : "") +
-      " a 256 × 256 mm print bed."
+      (oversized.length === 1 ? "s" : "") +
+      " the " +
+      measurement([bed.w, bed.d]) +
+      " print bed."
     : "";
+  $("rotateWarning").textContent = rotated.length
+    ? binNames(rotated) +
+      (rotated.length === 1 ? " fits" : " fit") +
+      " the print bed after a 90° rotation."
+    : "";
+  if (mode === "drawer") printBedFields();
   refreshFields(s);
   update(s);
 }
@@ -563,22 +636,23 @@ click("single", () =>
 );
 click("kit", async () => {
   let state = structuredClone(s),
+    printBed = { ...bed },
     files = {
-      "Guide.pdf": await pdf(state),
+      "Guide.pdf": await pdf(state, printBed),
       "Guide.html": strToU8(
         '<!doctype html><meta charset="utf-8"><title>Placement guide</title>' +
-          guide(state),
+          guide(state, printBed),
       ),
     };
   for (let b of state.bins) files[label(b) + ".stl"] = stl(state, b);
   download("Trayform.zip", zipSync(files));
 });
 click("guide", () => {
-  $("map").innerHTML = guide(s);
+  $("map").innerHTML = guide(s, bed);
   document.querySelector("dialog").showModal();
 });
 click("pdf", async () =>
-  download("Guide.pdf", await pdf(structuredClone(s)), "application/pdf"),
+  download("Guide.pdf", await pdf(structuredClone(s), bed), "application/pdf"),
 );
 click("close", () => document.querySelector("dialog").close());
 click("print", () => window.print());

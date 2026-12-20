@@ -10,7 +10,11 @@
 <div id="setup"><div class="row"><h1>Drawer setup</h1><div class="seg"><button id="mm">mm</button><button id="inch">in</button></div></div>
 <section><h2>Inside dimensions</h2><p>Measure between the inside walls of your drawer.</p><div id="dims" class="fields"></div></section>
 <button id="next" class="wide">Set up bin layout →</button>
-<button id="reset"><i data-lucide="rotate-ccw"></i>Restore defaults</button></div>
+<button id="reset"><i data-lucide="rotate-ccw"></i>Restore defaults</button>
+<section><h2>Print bed</h2><div id="bedFields" class="fields">
+<label>Print bed width<div><input id="bedWidth" type="number" step="any" aria-label="Print bed width"><span></span></div></label>
+<label>Print bed depth<div><input id="bedDepth" type="number" step="any" aria-label="Print bed depth"><span></span></div></label>
+</div></section></div>
 <div id="grid"><h1>Bin layout</h1><div class="fields" id="counts"></div>
 <p id="gridNote">Changing the grid replaces custom sizes and gaps. Undo restores your layout.</p>
 <button id="even" class="wide"><i data-lucide="grid-3x3"></i>Reset grid</button>
@@ -30,7 +34,7 @@
 <p>Outside dimensions</p><h2 id="proposed"></h2>
 <button id="confirm" class="wide primary">Add bin</button></div>
 <button id="cancel" class="wide">Cancel</button></div>
-<p id="warning"></p></aside>
+<p id="warning" role="status"></p><p id="rotateWarning" role="status"></p></aside>
 <article><div id="scene"><div id="labels"></div></div>
 <div id="views" class="seg"><button id="orbit"><i data-lucide="box"></i>3D view</button><button id="plan"><i data-lucide="panels-top-left"></i>Top view</button></div>
 <div id="tools"><button id="plus" title="Zoom in"><i data-lucide="plus"></i></button><button id="minus" title="Zoom out"><i data-lucide="minus"></i></button><button id="fit" title="Reset camera"><i data-lucide="maximize"></i></button></div>

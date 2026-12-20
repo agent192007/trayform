@@ -24,13 +24,14 @@ Compared with the signed-out editor at https://stlbuddy.com/drawer-organizer. Th
 | Bin only | Drag any one edge in either view to create gaps. The opposite edge stays in place. Nearby edges snap unless you hold Alt or disable snapping. |
 | Shared divider | Move touching bins on both sides. A staggered row can connect multiple bins. Bins meeting only at a corner stay put. |
 | Heights | Drag H or use the height field or slider. Individual overrides survive changes to the default. Set a height back to the default to clear its override. |
-| Adding | Shrink or delete a bin. Choose Add bin, then a numbered opening on the drawer or in the list. Preview Rectangle, Square or L-shaped. Confirm with Add bin or cancel. A square can later be resized independently. |
+| Adding | Shrink or delete a bin. Choose Add bin, then a numbered opening on the drawer or in the list. Preview Rectangle, Square or L-shaped. Each arm of a new L needs at least 22 mm of printable width. Confirm with Add bin or cancel. A square can later be resized independently. |
 | Deleting | Delete bin keeps the other numbers stable. The next bin reuses the lowest free number. |
 | Clearing the drawer | **Layout → Remove all bins** keeps the drawer settings. One Undo restores the full arrangement and selection. Use Add bin to start fresh or Reset grid to refill the drawer. |
 | Fit | Defaults are 1 mm at the drawer walls and 0.8 mm between bins. Radius is limited by available space. Trayform also allows wall and floor thickness changes. |
+| Print bed | Set usable width and depth in **Drawer → Print bed**. Defaults are 256 × 256 mm. This browser remembers your printer settings separately from the drawer project. Allow room for brims and printer exclusions. |
 | Camera | Switch between 3D and overhead views, orbit by dragging in 3D, right-drag to pan, scroll to zoom or use the zoom and reset buttons. |
 | History | Undo and redo buttons or Ctrl+Z and Ctrl+Shift+Z. History lasts for the current session. |
-| Guide | View a numbered map with drawer front marked and a parts list. Print or download a PDF. Check warnings for footprints over 256 × 256 mm. |
+| Guide | View a numbered map with drawer front marked and a parts list. Print or download a PDF. Both guides flag bins requiring a 90° turn in the slicer or exceeding the bed in both orientations. |
 | Export | Bin STL saves one binary STL in millimeters. Export kit creates a ZIP containing one STL per bin, Guide.pdf and Guide.html. No account or credits required. |
 
 ## Verification and limits
@@ -40,6 +41,8 @@ A 609.6 × 457.2 mm drawer with three columns and two rows yields 202 × 227.2 m
 The original kit required sign-in. Its exact file contents and mesh construction were not compared. Trayform uses its own rounded geometry, snap threshold and gap search. Complex openings may be split into different choices. Always check slicer results, printer dimensions and physical fit before printing a full set.
 
 ## Development
+
+Use `npm run smoke` with Chrome installed to check the offline build. See [release checks](INFO.md#verify-and-hand-off-changes) for the full procedure.
 
 Use npm ci, npm test and npm run build to regenerate index.html. npm start optionally serves it at http://127.0.0.1:4173/. Reload after rebuilding.
 

@@ -153,9 +153,16 @@ export function divider(s, i, axis, end, shared) {
 }
 function move(group, axis, delta) {
   for (let { b, end } of group) {
+    const k = dim(axis);
+    const change = end ? delta : -delta;
     if (!end) b[axis] += delta;
-    b[dim(axis)] += end ? delta : -delta;
+    b[k] += change;
+    // Keep the inner corner fixed when moving the outer edge on the cutout side.
+    if (cutAtEdge(b, axis, end)) b.cut[k] += change;
   }
+}
+function cutAtEdge(b, axis, end) {
+  return b.cut && b.cut[axis === "x" ? "right" : "front"] === Boolean(end);
 }
 export function resize(s, i, axis, end, delta, shared) {
   move(divider(s, i, axis, end, shared), axis, delta);
@@ -167,7 +174,12 @@ export function limits(s, i, axis, end, shared) {
   let low = -line,
     high = span(s, k) - line;
   for (let { b, end } of group) {
-    let slack = Math.max(0, b[k] - minimum(s, b, k));
+    // Existing projects can have narrower arms. Allow growing them while
+    // keeping each new arm at least as wide as a printable bin.
+    const possible = cutAtEdge(b, axis, end)
+      ? Math.min(b[k] - minSide(s) - s.gap, b.cut[k] - 1)
+      : b[k] - (b.cut?.[k] ?? 0) - minSide(s) - s.gap;
+    const slack = Math.max(0, possible);
     if (end) low = Math.max(low, -slack);
     else high = Math.min(high, slack);
   }
@@ -182,34 +194,6 @@ export function limits(s, i, axis, end, shared) {
       if (!e.end && p[axis] + p[k] <= line + eps)
         low = Math.max(low, p[axis] + p[k] - line);
     }
-  // A moving notch can hit a stationary bin inside the cutout.
-  if (group.some((e) => e.b.cut)) {
-    function fit(value) {
-      const fits = (d) => {
-        const copies = group.map((e) => ({ ...e, b: { ...e.b } }));
-        move(copies, axis, d);
-        const obstacles = [...fixed];
-        for (let e of copies) {
-          for (let p of parts(e.b)) {
-            if (obstacles.some((q) => touches(p, q))) return false;
-            obstacles.push(p);
-          }
-        }
-        return true;
-      };
-      if (fits(value)) return value;
-      let left = 0,
-        right = value;
-      for (let j = 0; j < 36; j++) {
-        let mid = (left + right) / 2;
-        if (fits(mid)) left = mid;
-        else right = mid;
-      }
-      return Math.sign(left) * Math.max(0, Math.abs(left) - eps);
-    }
-    low = fit(low);
-    high = fit(high);
-  }
   return {
     low: Math.min(low, 0),
     high: Math.max(high, 0),
@@ -241,15 +225,17 @@ export function setBin(s, k, value, shared) {
   if (k === "h") {
     b.h = value;
     b.custom = Math.abs(value - s.height) > eps;
-  } else
+  } else {
+    const { low, high } = limits(s, s.i, c.axis, c.end, shared);
     resize(
       s,
       s.i,
       c.axis,
       c.end,
-      (c.end ? 1 : -1) * (value + s.gap - b[k]),
+      clamp((c.end ? 1 : -1) * (value + s.gap - b[k]), low, high),
       shared,
     );
+  }
 }
 export function dragEdge(s, axis, end, delta, shared, snap) {
   let { low, high, line } = limits(s, s.i, axis, end, shared);
@@ -273,98 +259,145 @@ export function dragEdge(s, axis, end, delta, shared, snap) {
         target = point - line;
       }
     }
-    delta = target;
+    delta = clamp(target, low, high);
   }
   resize(s, s.i, axis, end, delta, shared);
 }
-// Sweep across the free area. Join matching horizontal runs, then combine
-// adjacent strips into an L when their left or right endpoints coincide.
+// Sweep across the free area and join matching horizontal runs. Use exact
+// boundaries so a thin slice never shifts the start or end of a proposal.
 export function gaps(s) {
   const occupied = s.bins.flatMap(parts);
+  const width = span(s, "w");
+  const depth = span(s, "d");
   const ys = [
     ...new Set(
-      [0, span(s, "d"), ...occupied.flatMap((p) => [p.y, p.y + p.d])].map(
-        round,
+      [0, depth, ...occupied.flatMap((p) => [p.y, p.y + p.d])].map((y) =>
+        clamp(y, 0, depth),
       ),
     ),
   ].sort((a, b) => a - b);
-  let strips = [];
+  const strips = [];
+  let previous = new Map();
   for (let j = 1; j < ys.length; j++) {
-    let y = ys[j - 1],
-      d = ys[j] - y,
-      x = 0;
-    if (d <= eps) continue;
-    let row = occupied
-      .filter((p) => overlaps(p.y, p.d, y, d))
+    const y = ys[j - 1],
+      stop = ys[j],
+      current = new Map();
+    const row = occupied
+      .filter((p) => p.y < stop && p.y + p.d > y)
       .sort((a, b) => a.x - b.x);
-    for (let p of [...row, { x: span(s, "w"), w: 0 }]) {
-      if (p.x - x > eps) {
-        let w = p.x - x,
-          prev = strips.find(
-            (a) =>
-              Math.abs(a.y + a.d - y) < eps &&
-              Math.abs(a.x - x) < eps &&
-              Math.abs(a.w - w) < eps,
-          );
-        if (prev) prev.d += d;
-        else strips.push({ x, y, w, d, h: s.height });
+    let x = 0;
+    for (const p of [...row, { x: width, w: 0 }]) {
+      const right = p.x;
+      if (right - x > eps) {
+        const key = [x, right].join(",");
+        const strip = previous.get(key) ?? { x, y, right };
+        if (!previous.has(key)) strips.push(strip);
+        strip.stop = stop;
+        current.set(key, strip);
       }
-      x = Math.max(x, p.x + p.w);
+      x = Math.max(x, right + p.w);
     }
+    previous = current;
   }
-  let results = [],
-    min = minSide(s) + s.gap - eps;
-  function options(rect, l) {
-    if (Math.min(rect.w, rect.d) < min) return;
-    let side = Math.min(rect.w, rect.d);
-    let square = { ...rect, w: side, d: side };
-    let corner = l || {
+
+  const results = [];
+  const min = minSide(s) + s.gap - eps;
+  const rectangle = ({ x, y, right, stop }) => ({
+    x,
+    y,
+    w: right - x,
+    d: stop - y,
+    h: s.height,
+  });
+  function options(area, l) {
+    const rect = rectangle(area);
+    if (Math.min(rect.w, rect.d) < min) return false;
+    const side = Math.min(rect.w, rect.d);
+    const square = { ...rect, w: side, d: side };
+    const corner = l ?? {
       ...rect,
       cut: { right: true, front: true, w: rect.w / 2, d: rect.d / 2 },
     };
-    let entry = { Rectangle: rect, Square: square };
+    const entry = { Rectangle: rect, Square: square };
     if (
+      Math.min(corner.w - corner.cut.w, corner.d - corner.cut.d) >= min &&
       corner.w >= minimum(s, corner, "w") - eps &&
       corner.d >= minimum(s, corner, "d") - eps &&
       Math.min(corner.cut.w, corner.cut.d) >= 1
     )
       entry["L-shaped"] = corner;
     results.push(entry);
+    return true;
   }
-  for (let a of strips) {
-    if (a.used) continue;
-    let b = strips.find(
-      (b) =>
-        !b.used &&
-        Math.abs(a.y + a.d - b.y) < eps &&
-        (Math.abs(a.x - b.x) < eps || Math.abs(a.x + a.w - b.x - b.w) < eps),
-    );
-    if (!b) {
-      options(a);
-      continue;
+
+  const byStart = new Map();
+  for (const strip of strips) {
+    if (!byStart.has(strip.y)) byStart.set(strip.y, []);
+    byStart.get(strip.y).push(strip);
+  }
+  const used = new Set();
+  for (const a of strips) {
+    if (used.has(a)) continue;
+    const b = byStart
+      .get(a.stop)
+      ?.find((b) => !used.has(b) && (a.x === b.x || a.right === b.right));
+    if (b) {
+      const [wide, narrow] = a.right - a.x > b.right - b.x ? [a, b] : [b, a];
+      const long = { ...narrow, y: a.y, stop: b.stop };
+      const wideRect = rectangle(wide),
+        longRect = rectangle(long);
+      if (longRect.w >= min && wideRect.d >= min) {
+        const outline = rectangle({ ...wide, y: a.y, stop: b.stop });
+        const l = {
+          ...outline,
+          cut: {
+            right: a.x === b.x,
+            front: narrow === b,
+            w: wideRect.w - longRect.w,
+            d: narrow.stop - narrow.y,
+          },
+        };
+        const area =
+          wideRect.w * wideRect.d >= longRect.w * longRect.d ? wide : long;
+        if (options(area, l)) {
+          used.add(b);
+          continue;
+        }
+      } else if (longRect.w >= min && options(long)) {
+        used.add(b);
+        continue;
+      }
     }
-    let [wide, narrow] = a.w > b.w ? [a, b] : [b, a];
-    let long = { ...narrow, y: a.y, d: a.d + b.d };
-    let l = {
-      ...wide,
-      y: a.y,
-      d: a.d + b.d,
-      cut: {
-        right: Math.abs(a.x - b.x) < eps,
-        front: narrow === b,
-        w: wide.w - narrow.w,
-        d: narrow.d,
-      },
-    };
-    if (narrow.w < min || wide.d < min) {
-      if (narrow.w >= min) {
-        options(long);
-        b.used = true;
-      } else options(a);
-      continue;
+    if (options(a) || a.right - a.x < min) continue;
+
+    // Thin stepped strips can share a printable rectangle even when neither
+    // side aligns. Keep the largest intersection along each starting strip.
+    const pending = [{ ...a, path: [] }];
+    let best;
+    let bestArea = 0;
+    for (const run of pending) {
+      const area = (run.right - run.x) * (run.stop - run.y);
+      if (run.stop - run.y >= min && area > bestArea) {
+        best = run;
+        bestArea = area;
+      }
+      for (const next of byStart.get(run.stop) ?? []) {
+        if (used.has(next) || next.stop - next.y >= min) continue;
+        const x = Math.max(run.x, next.x);
+        const right = Math.min(run.right, next.right);
+        if (right - x >= min)
+          pending.push({
+            x,
+            right,
+            y: run.y,
+            stop: next.stop,
+            path: [...run.path, next],
+          });
+      }
     }
-    options(wide.w * wide.d >= long.w * long.d ? wide : long, l);
-    b.used = true;
+    if (best && options(best)) {
+      for (const strip of best.path) used.add(strip);
+    }
   }
   return results;
 }

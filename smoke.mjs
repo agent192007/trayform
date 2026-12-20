@@ -1,0 +1,426 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import { chromium } from "playwright";
+import { unzipSync, strFromU8 } from "fflate";
+import { PDFDocument, decodePDFRawStream } from "pdf-lib";
+import { decodeProject } from "./project.mjs";
+import { label, size } from "./layout.mjs";
+import { stl } from "./model.mjs";
+
+const app = new URL("./index.html", import.meta.url).href;
+async function editor(browser, touch = false) {
+  const context = await browser.newContext({
+    offline: true,
+    hasTouch: touch,
+    viewport: touch
+      ? { width: 412, height: 915 }
+      : { width: 1440, height: 900 },
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(6000);
+  page.on("pageerror", (error) => {
+    throw error;
+  });
+  await page.goto(app);
+  const byId = (id) => page.locator("#" + id);
+  const click = async (...ids) => {
+    for (const id of ids) await byId(id).click();
+  };
+  const field = (name) => page.getByRole("spinbutton", { name, exact: true });
+  async function set(name, value) {
+    await field(name).fill(String(value));
+    await field(name).press("Enter");
+  }
+  async function select(id) {
+    await byId("pick").selectOption({ label: id });
+  }
+  async function dims(id, expected) {
+    await select(id);
+    assert.equal(await byId("id").innerText(), id);
+    assert.equal(
+      await byId("measure").innerText(),
+      expected.join(" × ") + " mm",
+    );
+  }
+  async function download(id) {
+    const [file] = await Promise.all([
+      page.waitForEvent("download"),
+      click(id),
+    ]);
+    return readFile(await file.path());
+  }
+  async function open(buffer) {
+    const [chooser] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      click("openProject"),
+    ]);
+    await chooser.setFiles({
+      name: "test.json",
+      mimeType: "application/json",
+      buffer,
+    });
+    await page.getByText("Project opened.", { exact: true }).waitFor();
+  }
+  const shape = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  const reset = () => click("drawer", "reset", "bins");
+  return {
+    page,
+    byId,
+    click,
+    field,
+    set,
+    select,
+    dims,
+    download,
+    open,
+    shape,
+    reset,
+  };
+}
+async function verifyKit(buffer, state) {
+  const files = unzipSync(buffer);
+  const names = state.bins.map((b) => label(b) + ".stl");
+  assert.deepEqual(
+    Object.keys(files).sort(),
+    [...names, "Guide.pdf", "Guide.html"].sort(),
+  );
+  const html = strFromU8(files["Guide.html"]);
+  assert.deepEqual(html.match(/B\d+\.stl/g), names);
+  const doc = await PDFDocument.load(files["Guide.pdf"]);
+  // The guide uses Helvetica with hex-encoded text operators.
+  const text = doc
+    .getPages()
+    .flatMap((page) => {
+      const streams = page.node.Contents();
+      return Array.from({ length: streams.size() }, (_, i) => {
+        const content = Buffer.from(
+          decodePDFRawStream(streams.lookup(i)).decode(),
+        ).toString("latin1");
+        return Array.from(content.matchAll(/<([0-9A-F]+)> Tj/gi), (m) =>
+          Buffer.from(m[1], "hex").toString("latin1"),
+        ).join("\n");
+      });
+    })
+    .join("\n");
+  assert.deepEqual(text.match(/B\d+\.stl/g), names);
+  for (const b of state.bins) {
+    const dims =
+      size(state, b)
+        .map((n) => +n.toFixed(3))
+        .join(" × ") + " mm";
+    const row = label(b) + ".stl     " + dims;
+    assert(html.includes(row) && text.includes(row));
+    assert.deepEqual(files[label(b) + ".stl"], stl(state, b));
+  }
+  return { text, html };
+}
+test("offline Trayform", async (t) => {
+  const browser = await chromium.launch({
+    channel: process.env.TRAYFORM_BROWSER || "chrome",
+    args: ["--enable-unsafe-swiftshader"],
+  });
+  t.after(() => browser.close());
+  const {
+    page,
+    byId,
+    click,
+    set,
+    dims,
+    download,
+    open,
+    reset,
+    shape,
+    field,
+    select,
+  } = await editor(browser);
+  await t.test(
+    "default grid, small gaps, project transfer and nested print kit",
+    async () => {
+      for (let i = 1; i <= 6; i++) await dims("B0" + i, [202, 227.2, 50.8]);
+      await select("B01");
+      await set("Bin width", 100);
+      await click("add");
+      assert.equal(
+        await byId("proposed").innerText(),
+        "101.2 × 227.2 × 50.8 mm",
+      );
+      await shape("Square");
+      assert.equal(
+        await byId("proposed").innerText(),
+        "101.2 × 101.2 × 50.8 mm",
+      );
+      await shape("L-shaped");
+      await click("confirm", "add", "confirm");
+      await set("Bin height", 35);
+      await dims("B08", [50.2, 113.2, 35]);
+      const saved = await download("saveProject"),
+        state = decodeProject(saved.toString());
+      assert(state.bins[6].cut);
+      await verifyKit(await download("kit"), state);
+      const second = await editor(browser);
+      await second.open(saved);
+      assert.deepEqual(await second.download("saveProject"), saved);
+      await second.click("undo");
+      assert.equal(await second.byId("pick").locator("option").count(), 6);
+      await second.click("redo");
+      assert.deepEqual(await second.download("saveProject"), saved);
+      await second.page.context().close();
+    },
+  );
+  await t.test(
+    "staggered dividers, clear, delete, undo and import",
+    async () => {
+      await reset();
+      await click("shared");
+      await set("Bin width", 150);
+      await dims("B02", [254, 227.2, 50.8]);
+      for (let id of ["B04", "B05"]) await dims(id, [202, 227.2, 50.8]);
+      await select("B01");
+      await set("Bin depth", 120);
+      await dims("B01", [150, 120, 50.8]);
+      await dims("B02", [254, 120, 50.8]);
+      for (let id of ["B04", "B05"]) await dims(id, [202, 334.4, 50.8]);
+      for (let id of ["B03", "B06"]) await dims(id, [202, 227.2, 50.8]);
+      await reset();
+      await click("layout");
+      await set("Columns", 1);
+      await set("Rows", 1);
+      await click("bins", "remove");
+      assert(await byId("kit").isDisabled());
+      await click("undo");
+      await dims("B01", [607.6, 455.2, 50.8]);
+      await reset();
+      await select("B04");
+      await set("Bin height", 39);
+      const saved = await download("saveProject");
+      await click("layout", "removeAll");
+      assert(await byId("guide").isDisabled());
+      await click("undo");
+      assert.deepEqual(await download("saveProject"), saved);
+      await click("redo");
+      assert(await byId("kit").isDisabled());
+      await open(saved);
+      assert.deepEqual(await download("saveProject"), saved);
+      await click("undo");
+      assert(await byId("kit").isDisabled());
+    },
+  );
+  await t.test(
+    "reference narrow gaps, disconnected openings and touching L bins",
+    async () => {
+      await reset();
+      for (const [width, canAdd, canMakeL] of [
+        [179.3, false, false],
+        [179.2, true, false],
+        [157.2, true, false],
+        [156.4, true, true],
+      ]) {
+        await set("Bin width", width);
+        await click("add");
+        assert.equal(await byId("confirm").isVisible(), canAdd);
+        if (canAdd)
+          assert.equal(
+            await page.getByRole("button", { name: "L-shaped" }).isEnabled(),
+            canMakeL,
+          );
+        await click("cancel");
+      }
+      await set("Bin width", 100);
+      await select("B03");
+      await set("Bin width", 120);
+      await click("add");
+      assert.equal(await byId("gap").locator("option").count(), 2);
+      await shape("Choose gap 2");
+      assert.equal(
+        await byId("proposed").innerText(),
+        "81.2 × 227.2 × 50.8 mm",
+      );
+      await click("cancel");
+      await reset();
+      for (const id of ["B01", "B02"]) {
+        await select(id);
+        await set("Bin width", 100);
+        await set("Bin depth", 100);
+        await click("add");
+        assert.equal(
+          await byId("proposed").innerText(),
+          "202 × 227.2 × 50.8 mm",
+        );
+        await click("confirm");
+      }
+      await select("B07");
+      await click("shared");
+      await set("Bin width", 160);
+      await dims("B08", [244, 227.2, 50.8]);
+      await dims("B02", [142, 100, 50.8]);
+      await dims("B01", [100, 100, 50.8]);
+      await click("add");
+      assert(await byId("options").isHidden());
+      await click("cancel");
+    },
+  );
+  await t.test("stepped opening across three shallow strips", async () => {
+    await reset();
+    await click("layout");
+    await set("Columns", 2);
+    await click("drawer");
+    await set("Drawer width", 121.2);
+    await set("Drawer depth", 101.2);
+    await click("bins", "shared");
+    for (const id of ["B01", "B04"]) {
+      await select(id);
+      await set("Bin width", 29.2);
+    }
+    await click("alone");
+    for (const [i, depth] of [44.2, 24.2, 44.2, 64.2].entries()) {
+      await select("B0" + (i + 1));
+      await set("Bin depth", depth);
+    }
+    await click("add");
+    assert.equal(await byId("proposed").innerText(), "59.2 × 29.2 × 50.8 mm");
+    await shape("Square");
+    assert.equal(await byId("proposed").innerText(), "29.2 × 29.2 × 50.8 mm");
+    await click("cancel");
+  });
+  await t.test(
+    "bed fits in one orientation, both orientations or neither",
+    async () => {
+      await reset();
+      await click("drawer");
+      await set("Print bed depth", 210);
+      assert.match(await byId("rotateWarning").innerText(), /90°/);
+      const rotated = await verifyKit(
+        await download("kit"),
+        decodeProject((await download("saveProject")).toString()),
+      );
+      for (const output of Object.values(rotated))
+        assert.match(output, /Rotate 90°/);
+      await set("Print bed width", 200);
+      assert.match(await byId("warning").innerText(), /B01/);
+      const tooBig = await verifyKit(
+        await download("kit"),
+        decodeProject((await download("saveProject")).toString()),
+      );
+      for (const output of Object.values(tooBig))
+        assert.match(output, /Check bed size/);
+      await page.reload();
+      await click("drawer");
+      assert.equal(await field("Print bed width").inputValue(), "200");
+      await click("inch");
+      await set("Print bed width", 10);
+      await click("mm");
+      assert.equal(await field("Print bed width").inputValue(), "254");
+      await set("Print bed depth", 256);
+      assert.equal(await byId("warning").innerText(), "");
+      assert.equal(await byId("rotateWarning").innerText(), "");
+    },
+  );
+  await t.test(
+    "both views, slider, drag, one-step undo, rotation, zoom and Alt",
+    async () => {
+      await reset();
+      const handle = page.getByRole("button", { name: "Drag B01 right edge" });
+      const width = async () => Number(await field("Bin width").inputValue());
+      async function drag(target, dx, dy, alt = false) {
+        const { x, y } = await center(target);
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + dx, y + dy, { steps: 5 });
+        if (alt) await page.keyboard.down("Alt");
+        await page.mouse.up();
+        if (alt) await page.keyboard.up("Alt");
+      }
+      for (let view of ["orbit", "plan"]) {
+        await click(view);
+        await set("Bin width", 140);
+        assert.equal(await width(), 140);
+        await page.getByRole("slider", { name: "Bin width slider" }).click();
+        assert((await width()) < 140);
+        await click("undo");
+        assert.equal(await width(), 140);
+        await drag(handle, -30, 0);
+        assert((await width()) < 140);
+        await click("undo");
+        assert.equal(await width(), 140);
+        await set("Bin width", 202);
+      }
+      await drag(handle, -2, 0);
+      assert.equal(await width(), 202);
+      await drag(handle, -2, 0, true);
+      assert((await width()) < 202);
+      await click("undo");
+      assert.equal(await width(), 202);
+      await click("orbit");
+      const box = await byId("scene").boundingBox();
+      await page.mouse.move(box.x + 40, box.y + 65);
+      await page.mouse.down();
+      const before = await center(handle);
+      await page.mouse.move(box.x + 125, box.y + 85, { steps: 4 });
+      await page.mouse.up();
+      assert.notDeepEqual(await center(handle), before);
+      await drag(handle, -32, 0);
+      assert((await width()) < 202);
+      await click("undo");
+      await click(
+        "plan",
+        "plus",
+        "plus",
+        "plus",
+        "plus",
+        "plus",
+        "plus",
+        "plus",
+        "plus",
+      );
+      // At 4x the selected edge starts outside the viewport. Pan it into the center.
+      const edge = await center(handle),
+        middle = await center(byId("scene"));
+      await page.mouse.move(box.x + 30, box.y + 30);
+      await page.mouse.down({ button: "right" });
+      await page.mouse.move(
+        box.x + 30 + middle.x - edge.x,
+        box.y + 30 + middle.y - edge.y,
+        { steps: 5 },
+      );
+      await page.mouse.up({ button: "right" });
+      assert(Math.abs((await center(handle)).y - middle.y) < 2);
+      await drag(handle, -30, 0);
+      assert((await width()) < 202);
+      await click("undo");
+      assert.equal(await width(), 202);
+    },
+  );
+  await t.test("touchscreen drag on a 22 mm bin", async () => {
+    const mobile = await editor(browser, true);
+    await mobile.click("plan");
+    await mobile.set("Bin width", 22);
+    await mobile.set("Bin depth", 22);
+    const handle = mobile.page.getByRole("button", {
+      name: "Drag B01 right edge",
+    });
+    await handle.scrollIntoViewIfNeeded();
+    const p = await center(handle);
+    const session = await mobile.page.context().newCDPSession(mobile.page);
+    const touch = (type, touchPoints) =>
+      session.send("Input.dispatchTouchEvent", { type, touchPoints });
+    await touch("touchStart", [p]);
+    await touch("touchMove", [{ ...p, x: p.x + 25 }]);
+    await touch("touchEnd", []);
+    await mobile.page.waitForFunction(
+      () =>
+        Number(document.querySelector('[aria-label="Bin width"]').value) > 22,
+    );
+    await mobile.click("undo");
+    await mobile.dims("B01", [22, 22, 50.8]);
+  });
+});
+async function center(locator) {
+  const box = await locator.boundingBox();
+  assert(box, "Expected a visible control");
+  return {
+    x: Math.round(box.x + box.width / 2),
+    y: Math.round(box.y + box.height / 2),
+  };
+}

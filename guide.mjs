@@ -1,6 +1,7 @@
 import { PDFDocument, rgb } from "pdf-lib";
 import { center, label, size, offset } from "./layout.mjs";
 import { outline } from "./model.mjs";
+import { bedFit, defaultBed } from "./bed.mjs";
 function plan(s) {
   return s.bins.map((b) => {
     let [cx, cy] = center(b);
@@ -23,7 +24,12 @@ function plan(s) {
   });
 }
 const title = (s) => "Trayform   /   " + [s.w, s.d, s.h].join(" × ") + " mm";
-const row = (s, b) =>
+const bedNote = {
+  fits: "",
+  rotate: "    Rotate 90°",
+  oversize: "    Check bed size",
+};
+const row = (s, b, bed) =>
   label(b) +
   ".stl     " +
   size(s, b)
@@ -31,15 +37,15 @@ const row = (s, b) =>
     .join(" × ") +
   " mm" +
   (b.cut ? "    L-shaped" : "") +
-  (Math.max(b.w, b.d) - s.gap > 256 ? "    Check bed size" : "");
-const instructions =
-  "Print each bin base down. Match the IDs to the map, starting at the back.";
-export function guide(s) {
+  bedNote[bedFit(s, b, bed)];
+const instructions = (bed) =>
+  `Bed ${bed.w} × ${bed.d} mm. Print base down. Match IDs from back to front.`;
+export function guide(s, bed = defaultBed) {
   return (
     '<section style="font:14px system-ui;max-width:650px;margin:auto"><h2>' +
     title(s) +
     "</h2><p>" +
-    instructions +
+    instructions(bed) +
     '</p><svg style="width:100%;max-height:40vh" viewBox="0 0 ' +
     s.w +
     " " +
@@ -62,11 +68,11 @@ export function guide(s) {
       )
       .join("") +
     '</svg><div style="text-align:center;margin:8px 0 22px">Drawer front</div><b>Outside width × depth × height</b>' +
-    s.bins.map((b) => "<p>" + row(s, b) + "</p>").join("") +
+    s.bins.map((b) => "<p>" + row(s, b, bed) + "</p>").join("") +
     "</section>"
   );
 }
-export async function pdf(s) {
+export async function pdf(s, bed = defaultBed) {
   let doc = await PDFDocument.create(),
     page = doc.addPage(),
     font = await doc.embedFont("Helvetica");
@@ -75,7 +81,7 @@ export async function pdf(s) {
     page.drawText(str, { font, size, x, y, color: ink });
   }
   text(title(s), 782, 19);
-  text(instructions, 750);
+  text(instructions(bed), 750);
   let scale = Math.min(510 / s.w, 380 / s.d),
     left = (595 - s.w * scale) / 2;
   for (let b of plan(s)) {
@@ -112,7 +118,7 @@ export async function pdf(s) {
       y = 830;
       heading();
     }
-    text(row(s, b), y);
+    text(row(s, b, bed), y);
     y -= 19;
   }
   return doc.save();

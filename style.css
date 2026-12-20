@@ -608,6 +608,16 @@ summary {
   padding: 10px;
   border-radius: 8px;
 }
+#warning:empty,
+#rotateWarning:empty {
+  display: none;
+}
+#rotateWarning:not(:empty) {
+  background: #e5f3f0;
+  color: #134f50;
+  padding: 10px;
+  border-radius: 8px;
+}
 #card {
   display: flex;
   align-items: center;
@@ -693,15 +703,18 @@ summary {
   nav.seg {
     margin-bottom: 12px;
   }
-  .handle {
-    width: 20px;
-    height: 20px;
-  }
   .tag {
     padding: 3px;
     font-size: 10px;
   }
   dialog .row {
     flex-wrap: wrap;
+  }
+}
+@media (any-pointer: coarse) {
+  .handle,
+  .handle.height {
+    width: 34px;
+    height: 34px;
   }
 }
