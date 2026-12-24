@@ -2,13 +2,17 @@
 
 **Continuing on another PC?** Start with [INFO.md](INFO.md) for setup, saved layouts and the code map. See [ROADMAP.md](ROADMAP.md) for proposed next tasks and acceptance tests.
 
-Open index.html in a WebGL 2 browser. All code, fonts and icons are bundled locally. The browser saves your current layout when storage is available. File paths and localhost addresses can have different saved layouts.
+Open index.html in a WebGL 2 browser. All code, fonts and icons are bundled locally.
 
 ## Save and reopen a design
 
-**Save project** downloads `Trayform.json` with the drawer settings, bin IDs, shapes, custom heights and selected bin. Save a fresh copy after editing. Browser autosave only updates the local layout.
+Choose **My Projects → New project** and enter a name. Trayform saves completed edits automatically and reopens the last active project. Wait for **Saved** before closing the tab. Your previous single browser save appears as **Recovered project** on first use.
 
-Choose **Open project** to load the file on this PC or another one. Files up to 4 MiB are accepted. A successful import replaces the current layout and can be undone during the same session. Invalid files and unsupported versions leave the current design unchanged. See [transfer instructions](INFO.md#move-an-editable-drawer-design) for older browser backups.
+Use **My Projects** to open a preview, rename a design, duplicate it before experimenting or delete it after confirmation. Switching projects clears Undo and Redo. Deleting the last project starts a fresh default drawer.
+
+**Projects stay in this browser on this device.** Other browsers, profiles, website addresses and local files can have separate libraries. Clearing site data or ending a private session can erase projects. Use **Download JSON** for backups and transfers. If saving fails, download the current design before reloading.
+
+To bring a backup into the library, create a new project first. **Import JSON** replaces the active layout and can be undone during the same session. Files up to 4 MiB are accepted. Invalid files and unsupported versions leave the current design unchanged. See [transfer instructions](INFO.md#move-an-editable-drawer-design).
 
 Use **Export kit** for printing. The ZIP contains printable parts and guides. Keep the JSON file for future edits.
 

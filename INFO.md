@@ -25,15 +25,15 @@ The server serves only the built page at `/`. **Edit the source files, run `npm 
 
 ## Move an editable drawer design
 
-The app saves one layout under the local storage key `trayform` when browser storage is available. Browser profiles, file paths, `localhost` and `127.0.0.1` can have separate copies. The ZIP contains printable parts and guides. It cannot reopen a design for editing.
+The project library lives in the browser's IndexedDB database `trayform-projects`. The `projects` store contains named layouts with revisions and modification times. The `settings` store remembers the active ID. The first successful initialization copies the old `localStorage.trayform` layout and leaves the original intact as a one-time backup. Subsequent edits update IndexedDB only. Print bed settings remain separate.
 
-1. Open the layout on the original PC and choose **Save project**. Transfer the downloaded JSON file to the other PC.
-2. On the destination PC, save any current design you want to keep. Choose **Open project** and select the transferred file. Opening a project updates the browser's saved layout. Undo restores the previous design during this session.
+1. Open the layout on the original PC and choose **Download JSON**. Transfer the downloaded JSON file to the other PC.
+2. On the destination PC, choose **My Projects → New project**, name the project and use **Import JSON**. Import replaces the active layout. Undo restores the previous design during this session.
 3. Check the selected bin, dimensions and placement guide. Save another copy after making edits. Browser autosave does not update the downloaded file.
 
 If the original app predates **Save project**, copy the full `trayform` value from **Developer Tools → Application → Local storage** into a plain text JSON file and open it in the updated editor. Undo history, camera position and display units stay in the current session.
 
-Open project accepts files up to 4 MiB. If the browser cannot read its saved layout, Trayform leaves that data intact and disables autosave for the session. Use **Save project** to keep new work. Back up the original storage value before attempting recovery.
+Import accepts files up to 4 MiB. If browser storage fails or another tab has changed the same project, autosave stops. Use **Download JSON** before reloading to preserve unsaved edits. Back up any unreadable legacy storage value before attempting recovery.
 
 ## Where to change things
 
@@ -41,6 +41,8 @@ Open project accepts files up to 4 MiB. If the browser cannot read its saved lay
 | --- | --- |
 | [app.mjs](app.mjs) | Form controls, live drafts, validation on commit, 80-step undo history, local storage and ZIP downloads |
 | [project.mjs](project.mjs) | Versioned JSON project files, legacy layout migration and validation |
+| [library.mjs](library.mjs) | IndexedDB initialization, atomic project changes and revision checks |
+| [gallery.mjs](gallery.mjs) | Project gallery, thumbnails, names, actions and save status |
 | [bed.mjs](bed.mjs) | Tests both footprint orientations. Browser preference `trayform.printBed` stores width and depth in millimeters. |
 | [layout.mjs](layout.mjs) | Physical dimensions, grids, shared dividers, bin movement, snapping, collisions and gap proposals |
 | [preview.mjs](preview.mjs) | Three.js camera, bin selection, resize handles and conversion of name drags to drawer coordinates |

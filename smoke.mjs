@@ -5,11 +5,11 @@ import { chromium } from "playwright";
 import { unzipSync, strFromU8 } from "fflate";
 import { PDFDocument, decodePDFRawStream } from "pdf-lib";
 import { decodeProject } from "./project.mjs";
-import { label, size } from "./layout.mjs";
+import { defaults, grid, label, size } from "./layout.mjs";
 import { stl } from "./model.mjs";
 
 const app = new URL("./index.html", import.meta.url).href;
-async function editor(browser, touch = false) {
+async function editor(browser, touch = false, init) {
   const context = await browser.newContext({
     offline: true,
     hasTouch: touch,
@@ -18,11 +18,13 @@ async function editor(browser, touch = false) {
       : { width: 1440, height: 900 },
   });
   const page = await context.newPage();
+  if (init) await init(page);
   page.setDefaultTimeout(6000);
   page.on("pageerror", (error) => {
     throw error;
   });
   await page.goto(app);
+  await page.waitForFunction(() => !document.body.inert);
   const byId = (id) => page.locator("#" + id);
   const click = async (...ids) => {
     for (const id of ids) await byId(id).click();
@@ -122,6 +124,7 @@ test("offline Trayform", async (t) => {
     args: ["--enable-unsafe-swiftshader"],
   });
   t.after(() => browser.close());
+  await testLibrary(t, browser);
   const {
     page,
     byId,
@@ -544,4 +547,246 @@ async function center(locator) {
     x: Math.round(box.x + box.width / 2),
     y: Math.round(box.y + box.height / 2),
   };
+}
+
+async function testLibrary(t, browser) {
+  const legacy = { ...defaults, bins: grid(defaults), i: 2 };
+  legacy.bins[2].h = 39;
+  legacy.bins[2].custom = true;
+  const seed = (text) => (page) =>
+    page.addInitScript((value) => {
+      if (!sessionStorage.seeded) {
+        localStorage.setItem("trayform", value);
+        sessionStorage.seeded = "yes";
+      }
+    }, text);
+  const saved = (page, name) =>
+    page.waitForFunction(
+      (name) =>
+        document.querySelector("#projectStatus").textContent.trim() ===
+          "Saved" &&
+        (!name ||
+          document.querySelector("#projectName").textContent.trim() === name),
+      name,
+    );
+  await t.test(
+    "migrate once, manage named projects and keep separate histories",
+    async () => {
+      const { page, click, byId, set, download } = await editor(
+        browser,
+        false,
+        seed(JSON.stringify(legacy)),
+      );
+      const state = async () =>
+        decodeProject((await download("saveProject")).toString());
+      const card = (name) =>
+        page.locator(".project-card").filter({
+          has: page.getByRole("button", {
+            name: "Open " + name,
+            exact: true,
+          }),
+        });
+      const action = (name, text) =>
+        card(name).getByRole("button", { name: text }).click();
+      const nameProject = async (name) => {
+        await byId("projectActionName").fill(name);
+        await click("projectActionConfirm");
+      };
+      const recovered = "Recovered project",
+        kitchen = "Kitchen <drawer>",
+        tools = "Tools",
+        copy = "Spare";
+      await saved(page, recovered);
+      assert.deepEqual(await state(), legacy);
+      await click("myProjects");
+      await card(recovered).locator("canvas").waitFor();
+      await click("newProject");
+      await nameProject(kitchen);
+      await saved(page, kitchen);
+      assert(await byId("undo").isDisabled());
+      await set("Bin width", 100);
+      await click("add");
+      await page.getByRole("button", { name: "L-shaped", exact: true }).click();
+      await click("confirm");
+      const layout = await state();
+      assert(layout.bins.at(-1).cut);
+      await click("myProjects");
+      await action(kitchen, "Rename");
+      await nameProject(tools);
+      await card(tools).waitFor();
+      await saved(page, tools);
+      const [json] = await Promise.all([
+        page.waitForEvent("download"),
+        action(tools, "Download JSON"),
+      ]);
+      assert.deepEqual(
+        decodeProject(await readFile(await json.path(), "utf8")),
+        layout,
+      );
+      await action(tools, "Duplicate");
+      await nameProject(copy);
+      await saved(page, copy);
+      assert.deepEqual(await state(), layout);
+      await click("remove");
+      await saved(page, copy);
+      await page.reload();
+      await saved(page, copy);
+      assert.equal((await state()).bins.length, 6);
+      await click("myProjects");
+      await action(tools, "Open " + tools);
+      await saved(page, tools);
+      assert.deepEqual(await state(), layout);
+      assert(await byId("undo").isDisabled());
+      await click("myProjects");
+      await action(tools, "Delete");
+      await click("projectActionCancel");
+      await card(tools).waitFor();
+      for (const name of [recovered, copy, tools]) {
+        await action(name, "Delete");
+        await click("projectActionConfirm");
+        await card(name).waitFor({ state: "detached" });
+      }
+      await click("projectLibraryClose");
+      await page.reload();
+      await saved(page, "Untitled project");
+      assert.equal(
+        await page.evaluate(() => localStorage.getItem("trayform")),
+        JSON.stringify(legacy),
+      );
+      await click("myProjects");
+      await card("Untitled project").waitFor();
+      assert.equal(await page.locator(".project-card").count(), 1);
+      await page.context().close();
+    },
+  );
+  await t.test(
+    "conflicting tabs preserve both the stored layout and the unsaved JSON",
+    async () => {
+      const { page, set, download, byId } = await editor(browser);
+      const other = await page.context().newPage();
+      await other.goto(app);
+      await saved(other);
+      await set("Bin width", 111);
+      await saved(page);
+      const input = other.getByRole("spinbutton", {
+        name: "Bin width",
+        exact: true,
+      });
+      await input.fill("125");
+      await input.press("Enter");
+      await other.locator("#storageWarning").waitFor({ timeout: 4000 });
+      assert(await other.locator("#myProjects").isDisabled());
+      assert(await other.locator("#saveProject").isEnabled());
+      const [file] = await Promise.all([
+        other.waitForEvent("download"),
+        other.locator("#saveProject").click(),
+      ]);
+      assert.equal(
+        decodeProject(await readFile(await file.path(), "utf8")).bins[0].w,
+        125.8,
+      );
+      await page.reload();
+      await saved(page);
+      assert.equal(
+        decodeProject((await download("saveProject")).toString()).bins[0].w,
+        111.8,
+      );
+      assert(await byId("storageWarning").isHidden());
+      await page.context().close();
+    },
+  );
+  await t.test(
+    "unavailable storage and unreadable legacy data preserve JSON downloads",
+    async () => {
+      const unavailable = (page) =>
+        page.addInitScript(() => {
+          Object.defineProperty(window, "indexedDB", { value: undefined });
+        });
+      for (const [init, expected] of [
+        [seed("bad data"), "bad data"],
+        [unavailable, null],
+      ]) {
+        const { page, byId, set, download } = await editor(
+          browser,
+          false,
+          init,
+        );
+        await byId("storageWarning").waitFor();
+        assert(await byId("myProjects").isDisabled());
+        await set("Bin width", 123);
+        assert.equal(
+          decodeProject((await download("saveProject")).toString()).bins[0].w,
+          123.8,
+        );
+        assert.equal(
+          await page.evaluate(() => localStorage.getItem("trayform")),
+          expected,
+        );
+        await page.context().close();
+      }
+    },
+  );
+  await t.test("phone project creation and reopening", async () => {
+    const { page, click, byId } = await editor(browser, true);
+    await page.setViewportSize({ width: 375, height: 740 });
+    for (const name of ["Kitchen", "Office", "Phone"]) {
+      await click("myProjects", "newProject");
+      await byId("projectActionName").fill(name);
+      await click("projectActionConfirm");
+      await saved(page, name);
+    }
+    await click("myProjects");
+    await page
+      .getByRole("button", { name: "Open Untitled project", exact: true })
+      .waitFor();
+    assert(
+      await byId("projectLibrary").evaluate(
+        (dialog) => dialog.scrollWidth <= dialog.clientWidth + 1,
+      ),
+    );
+    const cards = page.locator(".project-card");
+    assert(
+      await cards.evaluateAll((items) =>
+        items.every((card) => card.scrollHeight <= card.clientHeight + 1),
+      ),
+    );
+    await cards.last().getByRole("button", { name: "Rename" }).tap();
+    await byId("projectActionName").fill("  ");
+    await click("projectActionConfirm");
+    assert(await byId("projectActionForm").isVisible());
+    await page.keyboard.press("Escape");
+    await byId("projectActionForm").waitFor({ state: "hidden" });
+    await page
+      .getByRole("button", { name: "Open Untitled project", exact: true })
+      .tap();
+    await saved(page, "Untitled project");
+    await page.context().close();
+  });
+  await t.test(
+    "a failed write keeps the last saved version and permits a backup",
+    async () => {
+      const { page, set, byId, download } = await editor(browser);
+      await set("Bin width", 115);
+      await saved(page);
+      await page.evaluate(() => {
+        IDBObjectStore.prototype.put = () => {
+          throw new DOMException("Full", "QuotaExceededError");
+        };
+      });
+      await set("Bin width", 110);
+      await byId("storageWarning").waitFor();
+      assert.match(await byId("storageWarning").innerText(), /full/);
+      assert.equal(
+        decodeProject((await download("saveProject")).toString()).bins[0].w,
+        110.8,
+      );
+      await page.reload();
+      await saved(page);
+      assert.equal(
+        decodeProject((await download("saveProject")).toString()).bins[0].w,
+        115.8,
+      );
+      await page.context().close();
+    },
+  );
 }

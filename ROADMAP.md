@@ -4,7 +4,7 @@ This is a proposed order of work. Start with [the setup guide](INFO.md). Update 
 
 ## Working baseline
 
-**December 15, 2026.** The candidate build passed 18 automated tests and seven offline browser scenarios. See the [README](README.md) for controls. Reference checks used the signed-out editor. Its downloads required sign-in.
+The local project library build passed 25 unit tests and 13 offline Chrome scenarios. See the [README](README.md) for controls. Reference checks used the signed-out editor. Its downloads required sign-in.
 
 **Physical printing passed**, as confirmed by the user. The [print record](#3-verify-real-prints) still needs the printer settings and measured dimensions.
 
@@ -57,6 +57,15 @@ OrcaSlicer 2.5.1 sliced a 30 × 40 × 12 mm rectangle and a 60 × 60 × 12 mm L 
 
 - [x] Run `npm ci`, `npm test` and `npm run build` in a clean checkout. Compare the tracked bundle using `git diff --exit-code -- index.html`. Check line endings if Windows reports a modified file with an empty diff.
 - [x] Add a browser smoke test for the cases below. Verify the downloaded ZIP has one STL per bin, a readable PDF and an HTML guide with matching IDs.
+
+## 5. Browser project library
+
+- [x] Migrate the previous layout once, retain its original backup and reopen the last active project.
+- [x] Show named projects with layout previews, bin counts, modification dates and an active indicator.
+- [x] Create, open, rename, duplicate, download and confirm deletion. Keep Undo and Redo within the current project.
+- [x] Autosave completed changes, report failures and protect against stale edits from another tab.
+
+Verified on desktop and emulated phone screens in Chrome. A separate local HTTP test upgraded the previous build with an L-shaped bin, restarted Chrome and compared the recovered layout with the original. Offline tests include deletion of the last project, unavailable storage, an unreadable legacy save and a simulated full database.
 
 ## Quick regression checks
 

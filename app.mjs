@@ -42,6 +42,8 @@ import { guide, pdf } from "./guide.mjs";
 import { bedFit, defaultBed, validBed } from "./bed.mjs";
 import { preview } from "./preview.mjs";
 import { decodeProject, encodeProject } from "./project.mjs";
+import { openLibrary } from "./library.mjs";
+import { gallery } from "./gallery.mjs";
 createIcons({
   icons: {
     Layers,
@@ -73,14 +75,6 @@ let s = fresh(),
   future = [],
   timer,
   draft;
-let autosave = true;
-try {
-  const saved = localStorage.getItem("trayform");
-  if (saved !== null) s = decodeProject(saved);
-} catch {
-  // Preserve an unreadable or newer layout instead of replacing it with defaults.
-  autosave = false;
-}
 const bedStorageKey = "trayform.printBed";
 let bed = defaultBed;
 try {
@@ -420,12 +414,7 @@ function rebuild(n) {
   n.i = 0;
 }
 function render() {
-  try {
-    if (autosave) localStorage.trayform = JSON.stringify(s);
-  } catch {
-    autosave = false;
-  }
-  $("storageWarning").hidden = autosave;
+  autosave();
   let empty = !s.bins.length;
   for (let [id, visible] of Object.entries({
     setup: mode === "drawer",
@@ -609,6 +598,7 @@ click("plus", () => view.magnify(1.2));
 click("minus", () => view.magnify(1 / 1.2));
 click("fit", () => view.reset());
 document.onkeydown = (e) => {
+  if (document.body.inert || document.querySelector("dialog[open]")) return;
   if (e.key === "Escape" && spaces) {
     spaces = null;
     render();
@@ -644,6 +634,7 @@ projectFile.onchange = async () => {
   projectFile.value = "";
   if (!file) return;
   $("openProject").disabled = true;
+  $("myProjects").disabled = true;
   try {
     if (file.size > 4 * 1024 * 1024)
       throw new Error("Project files must be 4 MB or smaller.");
@@ -659,6 +650,7 @@ projectFile.onchange = async () => {
     message(error.message);
   } finally {
     $("openProject").disabled = false;
+    $("myProjects").disabled = !library;
   }
 };
 click("single", () =>
@@ -686,4 +678,113 @@ click("pdf", async () =>
 );
 click("close", () => document.querySelector("dialog").close());
 click("print", () => window.print());
-render();
+
+// Keep the editor's mutable selection and undo history separate from the
+// persisted snapshot. Only committed renders, never drag previews, reach here.
+let library, current, lastLayout;
+let writes = Promise.resolve();
+function storageFailure(error) {
+  library = null;
+  $("myProjects").disabled = true;
+  projects.status(current, "Unsaved");
+  const warning = $("storageWarning");
+  warning.hidden = false;
+  warning.textContent =
+    (error.code === "PROJECT_CONFLICT"
+      ? error.message
+      : error.name === "QuotaExceededError"
+        ? "Browser storage is full."
+        : "Project storage is unavailable.") +
+    " Autosave is off. Download JSON to keep your changes before reloading.";
+}
+function autosave() {
+  if (!library) return;
+  const serialized = JSON.stringify(s);
+  if (lastLayout === serialized) return;
+  lastLayout = serialized;
+  projects.status(current, "Saving…");
+  // Each write needs the revision returned by the preceding transaction.
+  const pending = writes
+    .then(async () => {
+      if (!library) return;
+      current = await library.save(current, JSON.parse(serialized));
+      if (writes === pending) projects.status(current, "Saved");
+    })
+    .catch(storageFailure);
+  writes = pending;
+}
+function activate(record) {
+  current = record;
+  s = structuredClone(record.layout);
+  lastLayout = JSON.stringify(s);
+  past = [];
+  future = [];
+  draft = spaces = null;
+  shared = false;
+  projects.status(current, "Saved");
+  tab("bins");
+  view.reset(plan);
+}
+const projects = gallery({
+  async list() {
+    await writes;
+    if (!library) throw new Error($("storageWarning").textContent);
+    return { records: await library.list(), activeId: current.id };
+  },
+  async create(name) {
+    activate(await library.create(name, fresh()));
+  },
+  async open(record) {
+    const opened = await library.open(record);
+    if (opened.id !== current.id || opened.revision !== current.revision)
+      activate(opened);
+  },
+  async rename(record, name) {
+    const renamed = await library.rename(record, name);
+    if (current.id === renamed.id) {
+      // The gallery can have a newer snapshot than this tab's editor.
+      if (record.revision !== current.revision) return activate(renamed);
+      current = renamed;
+      projects.status(current, "Saved");
+    }
+  },
+  async duplicate(record, name) {
+    activate(await library.duplicate(record, name));
+  },
+  async remove(record) {
+    const next = await library.remove(record);
+    if (record.id === current.id) activate(next);
+  },
+  async download(record) {
+    const name = record.name.replace(/[\\/:*?"<>|]/g, "_");
+    download(name + ".json", encodeProject(record.layout), "application/json");
+  },
+});
+
+async function startEditor() {
+  document.body.inert = true;
+  $("myProjects").disabled = true;
+  projects.status(null, "Loading…");
+  try {
+    library = await openLibrary(fresh);
+  } catch (error) {
+    storageFailure(error);
+    try {
+      const old = localStorage.getItem("trayform");
+      if (old !== null) {
+        s = decodeProject(old);
+        $("storageWarning").textContent +=
+          " Showing an older browser backup that may be out of date.";
+      }
+    } catch {
+      // Leave unreadable data untouched and keep the editor usable.
+    }
+  } finally {
+    document.body.inert = false;
+  }
+  if (library) {
+    activate(library.active);
+    $("myProjects").disabled = false;
+  } else render();
+}
+startEditor();

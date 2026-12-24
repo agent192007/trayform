@@ -58,11 +58,36 @@ strong svg.lucide {
   width: 35px;
   height: 35px;
 }
-.crumb {
-  margin-left: 16px;
-  padding: 4px 20px;
+.project-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.current-project {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding-left: 14px;
   border-left: 1px solid var(--line);
-  color: #626970;
+}
+#projectName {
+  overflow: hidden;
+  max-width: 27ch;
+  font-weight: 590;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#projectStatus {
+  color: #60696e;
+  font-size: 11px;
+}
+#myProjects {
+  background: #ffede5;
+  color: #a5340d;
+}
+#myProjects:hover:not(:disabled) {
+  background: #ffe0d1;
 }
 .push {
   flex: 1;
@@ -366,8 +391,7 @@ dialog::backdrop {
   .project-actions svg {
     display: none;
   }
-  #info,
-  .crumb {
+  #info {
     display: none;
   }
   main {
@@ -727,5 +751,235 @@ summary {
   .handle.height {
     width: 34px;
     height: 34px;
+  }
+}
+
+#projectLibrary {
+  width: min(880px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  color: inherit;
+  box-shadow: 0 18px 72px #17282f48;
+}
+#projectLibrary[open] {
+  display: flex;
+  flex-direction: column;
+}
+.library-header {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 22px 24px;
+  border-bottom: 1px solid var(--line);
+}
+.library-header p {
+  color: #60696e;
+  margin: 5px 0 0;
+}
+.library-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#projectLibraryClose,
+#projectActionCancel {
+  border: 1px solid var(--line);
+}
+#projectList {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  min-height: 0;
+  gap: 15px;
+  padding: 22px 24px;
+  overflow: auto;
+}
+.project-list-message {
+  grid-column: 1/-1;
+  margin: 0;
+}
+.project-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.project-card.project-active {
+  border-color: #d16c47;
+}
+.project-open {
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  gap: 0;
+  padding: 0;
+  border-radius: 0;
+  text-align: left;
+  white-space: normal;
+}
+.project-thumbnail {
+  display: block;
+  position: static;
+  width: 100%;
+  height: auto;
+  background:
+    radial-gradient(#b7c6c7 0.75px, transparent 0.9px) center/14px 14px,
+    #eef3f3;
+}
+.project-card-body {
+  padding: 13px 12px 11px;
+}
+.project-card-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+.project-card-name {
+  display: block;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-card-detail {
+  display: block;
+  margin: 3px 0 0;
+  color: #60696e;
+  font-size: 12px;
+  font-weight: 400;
+}
+.project-badge {
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: #ffede5;
+  color: #a5340d;
+  font-size: 10px;
+}
+.project-card-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 3px 5px;
+  border-top: 1px solid var(--line);
+}
+.project-card-actions button {
+  padding: 9px 6px;
+  font-size: 11px;
+}
+.project-delete {
+  color: #a12b21;
+}
+.project-delete:hover {
+  background: #fff0ed;
+}
+#projectActionForm {
+  display: grid;
+  gap: 10px;
+  padding: 24px;
+}
+#projectActionForm h2 {
+  font-size: 19px;
+}
+#projectActionForm label {
+  margin-top: 4px;
+}
+#projectActionForm input {
+  width: min(100%, 32ch);
+  padding: 10px;
+  border: 1px solid #9aa2a6;
+  border-radius: 8px;
+}
+#projectActionForm p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#projectActionForm .library-buttons {
+  margin-top: 6px;
+}
+#projectActionConfirm.delete-confirm {
+  background: #a12b21;
+}
+#projectActionConfirm.delete-confirm:hover {
+  background: #892018;
+}
+#projectLibraryError {
+  margin: 12px 24px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fff1dc;
+  color: #86410a;
+}
+#projectLibrary :focus-visible {
+  outline: 2px solid #ab3715;
+  outline-offset: -3px;
+}
+@media (max-width: 850px) {
+  header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    height: 104px;
+    padding: 6px 14px;
+    gap: 4px;
+  }
+  header .push {
+    display: none;
+  }
+  .history-actions,
+  .export-actions {
+    justify-self: end;
+  }
+  .project-actions {
+    flex-wrap: wrap;
+    border: 0;
+    padding: 0;
+  }
+  main {
+    height: calc(100dvh - 104px);
+  }
+}
+@media (max-width: 720px) {
+  header {
+    height: auto;
+    padding: 6px;
+  }
+  .project-brand {
+    gap: 9px;
+  }
+  .current-project {
+    padding-left: 9px;
+  }
+  #projectName {
+    font-size: 12px;
+  }
+  header :is(.project-actions, .export-actions) button {
+    font-size: 11px;
+  }
+  main {
+    height: auto;
+  }
+  #projectList {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 440px) {
+  #projectList {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+  }
+  .library-header,
+  #projectActionForm {
+    padding: 16px;
+  }
+  #projectLibraryError {
+    margin-inline: 16px;
+  }
+}
+@media print {
+  #projectLibrary {
+    display: none;
   }
 }

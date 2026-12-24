@@ -1,11 +1,11 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Trayform — Drawer organizer</title>
 <style>STYLE</style>
-<header><strong><i data-lucide="layers"></i>Trayform</strong><span class="crumb">Drawer organizer</span><div class="push"></div>
+<header><div class="project-brand"><strong><i data-lucide="layers"></i>Trayform</strong><div class="current-project"><span id="projectName">Current layout</span><span id="projectStatus" role="status">Loading…</span></div></div><div class="push"></div>
 <div class="header-actions history-actions" role="group" aria-label="History"><button id="undo" title="Undo"><i data-lucide="undo-2"></i></button><button id="redo" title="Redo"><i data-lucide="redo-2"></i></button></div>
-<div class="header-actions project-actions" role="group" aria-label="Editable project"><button id="openProject"><i data-lucide="folder-open"></i>Open project</button><button id="saveProject"><i data-lucide="save"></i>Save project</button><input id="projectFile" type="file" accept=".json,application/json" hidden></div>
+<div class="header-actions project-actions" role="group" aria-label="Editable project"><button id="myProjects" aria-haspopup="dialog" disabled><i data-lucide="folder-open"></i>My Projects</button><button id="openProject" title="Replace this project’s layout from a JSON file. You can undo the import.">Import JSON</button><button id="saveProject"><i data-lucide="save"></i>Download JSON</button><input id="projectFile" type="file" accept=".json,application/json" hidden></div>
 <div class="header-actions export-actions" role="group" aria-label="Print exports"><button id="guide"><i data-lucide="map"></i>Guide</button><button id="kit" class="primary"><i data-lucide="download"></i>Export kit</button></div></header>
 <main><aside>
-<p id="storageWarning" role="status" hidden>Browser autosave is off. Use Save project to keep your changes.</p>
+<p id="storageWarning" role="status" hidden>Browser autosave is off. Use Download JSON to keep your changes.</p>
 <nav class="seg"><button id="drawer"><i data-lucide="ruler"></i>Drawer</button><button id="layout"><i data-lucide="layout-grid"></i>Layout</button><button id="bins"><i data-lucide="box"></i>Bins</button></nav>
 <div id="setup"><div class="row"><h1>Drawer setup</h1><div class="seg"><button id="mm">mm</button><button id="inch">in</button></div></div>
 <section><h2>Inside dimensions</h2><p>Measure between the inside walls of your drawer.</p><div id="dims" class="fields"></div></section>
@@ -42,4 +42,25 @@
 <div id="card"><button id="select"><span id="id"></span><span id="measure"></span></button><div class="push"></div><button id="single"><i data-lucide="download"></i>Bin STL</button></div>
 </article></main><div id="notice" role="status"></div>
 <dialog><div class="row"><h1>Placement guide</h1><div class="push"></div><button id="pdf">Download PDF</button><button id="print">Print</button><button id="close">Close</button></div><div id="map"></div></dialog>
+<dialog id="projectLibrary" aria-labelledby="projectLibraryTitle">
+  <div class="library-header">
+    <div><h1 id="projectLibraryTitle">My Projects</h1><p>Saved in this browser. Download JSON for a backup.</p></div>
+    <div class="library-buttons">
+      <button id="newProject" class="primary"><i data-lucide="plus"></i>New project</button>
+      <button id="projectLibraryClose" type="button" autofocus>Close library</button>
+    </div>
+  </div>
+  <p id="projectLibraryError" role="alert" hidden></p>
+  <div id="projectList" aria-busy="false"></div>
+  <form id="projectActionForm" hidden aria-labelledby="projectActionTitle">
+    <h2 id="projectActionTitle"></h2>
+    <p id="projectActionDescription" hidden></p>
+    <label id="projectActionLabel" for="projectActionName">Project name</label>
+    <input id="projectActionName" name="name" type="text" maxlength="80" autocomplete="off" required>
+    <div class="library-buttons">
+      <button id="projectActionCancel" type="button">Cancel</button>
+      <button id="projectActionConfirm" type="submit" class="primary"></button>
+    </div>
+  </form>
+</dialog>
 <script>SCRIPT</script></html>
