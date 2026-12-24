@@ -4,6 +4,8 @@
 
 Open index.html in a WebGL 2 browser. All code, fonts and icons are bundled locally.
 
+Use the **Color theme** menu in the header to choose **Light**, **Dark** or **System**. The browser remembers your choice across projects. **System** follows your device’s appearance.
+
 ## Save and reopen a design
 
 Choose **My Projects → New project** and enter a name. Trayform saves completed edits automatically and reopens the last active project. Wait for **Saved** before closing the tab. Your previous single browser save appears as **Recovered project** on first use.

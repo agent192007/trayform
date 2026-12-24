@@ -124,6 +124,57 @@ test("offline Trayform", async (t) => {
     args: ["--enable-unsafe-swiftshader"],
   });
   t.after(() => browser.close());
+  await t.test("theme follows the system and remembers explicit choices", async () => {
+    const { page, byId, click } = await editor(browser, true, (page) =>
+      page.emulateMedia({ colorScheme: "dark" }),
+    );
+    try {
+      const expectTheme = (theme) =>
+        page.waitForFunction(
+          (expected) => document.documentElement.dataset.theme === expected &&
+            getComputedStyle(document.documentElement).colorScheme === expected,
+          theme,
+        );
+      await expectTheme("dark");
+      const background = (selector) =>
+        page.locator(selector).evaluate((el) => getComputedStyle(el).backgroundColor);
+      const darkPage = await background("body");
+      const darkScene = await background("article");
+      await page.emulateMedia({ colorScheme: "light" });
+      await expectTheme("light");
+      assert.notEqual(await background("body"), darkPage);
+      assert.notEqual(await background("article"), darkScene);
+      await byId("theme").selectOption("dark");
+      await expectTheme("dark");
+      await page.reload();
+      await page.waitForFunction(() => !document.body.inert);
+      await expectTheme("dark");
+      assert.equal(await byId("theme").inputValue(), "dark");
+      await click("plan", "orbit", "myProjects");
+      assert(await byId("projectLibrary").isVisible());
+      assert.equal(await background("#projectLibrary"), darkPage);
+      await page.keyboard.press("Escape");
+      await click("guide");
+      assert(await byId("map").isVisible());
+      await page.emulateMedia({ media: "print" });
+      await page.waitForFunction(
+        () => getComputedStyle(document.documentElement).colorScheme === "light",
+      );
+      await page.emulateMedia({ media: "screen" });
+      await expectTheme("dark");
+      await page.keyboard.press("Escape");
+      await byId("theme").selectOption("light");
+      await page.emulateMedia({ colorScheme: "dark" });
+      await expectTheme("light");
+      await byId("theme").selectOption("system");
+      await expectTheme("dark");
+      await page.reload();
+      await expectTheme("dark");
+      assert.equal(await byId("theme").inputValue(), "system");
+    } finally {
+      await page.context().close();
+    }
+  });
   await testLibrary(t, browser);
   const {
     page,

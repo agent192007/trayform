@@ -5,14 +5,18 @@
 * {
   box-sizing: border-box;
 }
+:root {
+  color-scheme: light;
+  --accent: #ed5829;
+  --line: #e2e4e4;
+}
 body {
   margin: 0;
-  color: #242b30;
+  background: var(--page, white);
+  color: var(--ink, #242b30);
   font:
     14px Inter,
     sans-serif;
-  --accent: #ed5829;
-  --line: #e2e4e4;
 }
 header,
 .row,
@@ -52,7 +56,7 @@ svg.lucide {
 }
 strong svg.lucide {
   background: var(--accent);
-  color: white;
+  color: var(--accent-ink, white);
   border-radius: 10px;
   padding: 6px;
   width: 35px;
@@ -79,15 +83,15 @@ strong svg.lucide {
   white-space: nowrap;
 }
 #projectStatus {
-  color: #60696e;
+  color: var(--muted, #60696e);
   font-size: 11px;
 }
 #myProjects {
-  background: #ffede5;
-  color: #a5340d;
+  background: var(--accent-soft, #ffede5);
+  color: var(--accent-soft-ink, #a5340d);
 }
 #myProjects:hover:not(:disabled) {
-  background: #ffe0d1;
+  background: var(--accent-soft-hover, #ffe0d1);
 }
 .push {
   flex: 1;
@@ -98,7 +102,7 @@ input {
   color: inherit;
 }
 button {
-  background: white;
+  background: var(--surface, white);
   border: 0;
   cursor: pointer;
   border-radius: 8px;
@@ -110,7 +114,7 @@ button {
   white-space: nowrap;
 }
 button:hover {
-  background: #f1f2f2;
+  background: var(--surface-hover, #f1f2f2);
 }
 button:disabled {
   opacity: 0.32;
@@ -119,12 +123,12 @@ button:disabled {
 .primary,
 #single {
   background: var(--accent);
-  color: white;
+  color: var(--accent-ink, white);
   padding: 12px 20px;
 }
 .primary:hover,
 #single:hover {
-  background: #cf461a;
+  background: var(--accent-hover, #cf461a);
 }
 #guide {
   border: 1px solid var(--line);
@@ -159,7 +163,7 @@ h2 {
   letter-spacing: -0.3px;
 }
 h2 svg {
-  color: #69757b;
+  color: var(--muted, #69757b);
 }
 section {
   padding: 24px 0;
@@ -172,14 +176,14 @@ section {
 }
 label {
   flex: 1;
-  color: #60696e;
+  color: var(--muted, #60696e);
   font-size: 12px;
   font-weight: 500;
 }
 label div,
 .actions button,
 #print {
-  border: 1px solid #d9dddf;
+  border: 1px solid var(--field-border, #d9dddf);
   border-radius: 8px;
   display: flex;
   align-items: center;
@@ -188,7 +192,8 @@ label div,
 label div {
   margin-top: 7px;
   padding-right: 8px;
-  color: #858c90;
+  color: var(--muted, #858c90);
+  background: var(--field, transparent);
   font-size: 11px;
 }
 label div:focus-within {
@@ -201,7 +206,8 @@ input[type="number"] {
   padding: 11px 0 11px 10px;
   font-size: 14px;
   outline: none;
-  color: #22292e;
+  color: var(--ink, #22292e);
+  background: var(--field, Field);
   appearance: textfield;
 }
 input::-webkit-inner-spin-button {
@@ -226,7 +232,7 @@ p,
 #reset,
 #hint,
 #info {
-  color: #717b80;
+  color: var(--muted, #717b80);
   font-size: 12px;
   line-height: 1.65;
 }
@@ -239,24 +245,25 @@ p {
 .seg {
   padding: 3px;
   border-radius: 10px;
-  background: #eff1f2;
+  background: var(--segment, #eff1f2);
 }
 .seg button {
   background: transparent;
   padding: 6px 12px;
-  color: #697278;
+  color: var(--muted, #697278);
 }
 .seg .active {
-  background: white;
-  color: #22292e;
+  background: var(--segment-active, white);
+  color: var(--ink, #22292e);
   box-shadow: 0 1px 4px #12222a20;
 }
 article {
   position: relative;
   overflow: hidden;
   background:
-    radial-gradient(#d9dedf 0.9px, transparent 1px) center/18px 18px,
-    #f5f7f7;
+    radial-gradient(var(--grid-dot, #d9dedf) 0.9px, transparent 1px) center/18px
+      18px,
+    var(--scene, #f5f7f7);
 }
 #scene {
   position: absolute;
@@ -282,7 +289,7 @@ canvas,
 #views,
 #card,
 #tools {
-  background: white;
+  background: var(--surface, white);
   box-shadow:
     0 3px 12px #1728300a,
     0 1px 3px #1728300a;
@@ -298,8 +305,8 @@ canvas,
 }
 #views .active,
 #id {
-  background: #ffede5;
-  color: #c84212;
+  background: var(--accent-soft, #ffede5);
+  color: var(--accent-soft-ink, #c84212);
 }
 #info {
   right: 26px;
@@ -360,7 +367,7 @@ input {
 .tag.selected,
 .handle {
   background: var(--accent);
-  color: white;
+  color: var(--accent-ink, white);
 }
 .handle {
   padding: 0;
@@ -371,7 +378,7 @@ input {
 #notice:not(:empty) {
   position: fixed;
   bottom: 16px;
-  background: #222;
+  background: var(--notice, #222);
   color: white;
   padding: 12px;
   border-radius: 10px;
@@ -382,7 +389,7 @@ dialog {
   width: min(640px, 95%);
 }
 dialog::backdrop {
-  background: #17252b60;
+  background: var(--backdrop, #17252b60);
 }
 @media (max-width: 990px) {
   header {
@@ -536,8 +543,8 @@ aside .seg button {
 }
 aside .seg button.active,
 #choices .active {
-  background: #ffede5;
-  color: #c84212;
+  background: var(--accent-soft, #ffede5);
+  color: var(--accent-soft-ink, #c84212);
 }
 .wide,
 select,
@@ -554,8 +561,27 @@ select {
   font: inherit;
   font-size: 13px;
   font-weight: 550;
-  background: white;
+  background: var(--surface, white);
   color: inherit;
+}
+.theme-picker {
+  position: relative;
+}
+.theme-picker svg.lucide {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.theme-select {
+  width: auto;
+  margin: 0;
+  padding: 8px 8px 8px 30px;
+  cursor: pointer;
+}
+select {
+  border-color: var(--field-border, var(--line));
 }
 #pick,
 #gap {
@@ -566,13 +592,13 @@ select {
 #next,
 #pdf {
   background: var(--accent);
-  color: white;
+  color: var(--accent-ink, white);
 }
 #add:hover,
 #next:hover,
 #pdf:hover,
 #confirm:hover {
-  background: #ce471b;
+  background: var(--accent-hover, #ce471b);
 }
 #choices {
   display: grid;
@@ -627,8 +653,8 @@ summary {
 }
 #storageWarning,
 #warning:not(:empty) {
-  background: #fff1dc;
-  color: #86410a;
+  background: var(--warning-bg, #fff1dc);
+  color: var(--warning-ink, #86410a);
   padding: 10px;
   border-radius: 8px;
 }
@@ -637,8 +663,8 @@ summary {
   display: none;
 }
 #rotateWarning:not(:empty) {
-  background: #e5f3f0;
-  color: #134f50;
+  background: var(--info-bg, #e5f3f0);
+  color: var(--info-ink, #134f50);
   padding: 10px;
   border-radius: 8px;
 }
@@ -663,14 +689,14 @@ summary {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: #c94619;
+  background: var(--handle, #c94619);
   font-weight: 650;
   box-shadow: 0 1px 5px #0003;
   touch-action: none;
 }
 .handle:hover,
 .tag.selected:hover {
-  background: #a5340d;
+  background: var(--accent-hover, #a5340d);
 }
 .handle.height {
   width: 30px;
@@ -678,13 +704,14 @@ summary {
   font-size: 11px;
 }
 .tag.gap {
-  background: #134f50;
+  background: var(--gap-tag, #134f50);
   color: white;
   border: 2px solid white;
 }
 .tag.gap.selected {
-  background: #008879;
-  outline: 2px solid #008879;
+  background: var(--gap-selected, #008879);
+  color: var(--gap-selected-ink, white);
+  outline: 2px solid var(--gap-selected, #008879);
 }
 .tag {
   padding: 4px 7px;
@@ -776,7 +803,7 @@ summary {
   border-bottom: 1px solid var(--line);
 }
 .library-header p {
-  color: #60696e;
+  color: var(--muted, #60696e);
   margin: 5px 0 0;
 }
 .library-buttons {
@@ -808,7 +835,7 @@ summary {
   overflow: hidden;
 }
 .project-card.project-active {
-  border-color: #d16c47;
+  border-color: var(--accent-border, #d16c47);
 }
 .project-open {
   flex-direction: column;
@@ -826,8 +853,9 @@ summary {
   width: 100%;
   height: auto;
   background:
-    radial-gradient(#b7c6c7 0.75px, transparent 0.9px) center/14px 14px,
-    #eef3f3;
+    radial-gradient(var(--grid-dot, #b7c6c7) 0.75px, transparent 0.9px)
+      center/14px 14px,
+    var(--scene, #eef3f3);
 }
 .project-card-body {
   padding: 13px 12px 11px;
@@ -849,15 +877,15 @@ summary {
 .project-card-detail {
   display: block;
   margin: 3px 0 0;
-  color: #60696e;
+  color: var(--muted, #60696e);
   font-size: 12px;
   font-weight: 400;
 }
 .project-badge {
   padding: 3px 6px;
   border-radius: 5px;
-  background: #ffede5;
-  color: #a5340d;
+  background: var(--accent-soft, #ffede5);
+  color: var(--accent-soft-ink, #a5340d);
   font-size: 10px;
 }
 .project-card-actions {
@@ -871,10 +899,10 @@ summary {
   font-size: 11px;
 }
 .project-delete {
-  color: #a12b21;
+  color: var(--danger-ink, #a12b21);
 }
 .project-delete:hover {
-  background: #fff0ed;
+  background: var(--danger-bg, #fff0ed);
 }
 #projectActionForm {
   display: grid;
@@ -890,8 +918,9 @@ summary {
 #projectActionForm input {
   width: min(100%, 32ch);
   padding: 10px;
-  border: 1px solid #9aa2a6;
+  border: 1px solid var(--field-border, #9aa2a6);
   border-radius: 8px;
+  background: var(--field, Field);
 }
 #projectActionForm p {
   margin: 0;
@@ -902,6 +931,7 @@ summary {
 }
 #projectActionConfirm.delete-confirm {
   background: #a12b21;
+  color: white;
 }
 #projectActionConfirm.delete-confirm:hover {
   background: #892018;
@@ -910,14 +940,14 @@ summary {
   margin: 12px 24px 0;
   padding: 10px 12px;
   border-radius: 8px;
-  background: #fff1dc;
-  color: #86410a;
+  background: var(--warning-bg, #fff1dc);
+  color: var(--warning-ink, #86410a);
 }
 #projectLibrary :focus-visible {
-  outline: 2px solid #ab3715;
+  outline: 2px solid var(--focus, #ab3715);
   outline-offset: -3px;
 }
-@media (max-width: 850px) {
+@media (max-width: 950px) {
   header {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -955,6 +985,13 @@ summary {
   #projectName {
     font-size: 12px;
   }
+  .theme-picker svg.lucide {
+    display: none;
+  }
+  .theme-select {
+    font-size: 12px;
+    padding: 6px 3px;
+  }
   header :is(.project-actions, .export-actions) button {
     font-size: 11px;
   }
@@ -981,5 +1018,59 @@ summary {
 @media print {
   #projectLibrary {
     display: none;
+  }
+}
+
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #191e23;
+    --surface: #262e35;
+    --surface-hover: #36424c;
+    --ink: #edf2f5;
+    --muted: #adb9c2;
+    --line: #424e58;
+    --field: #1f262c;
+    --field-border: #657581;
+    --segment: #13181d;
+    --segment-active: #3b4853;
+    --scene: #141b21;
+    --grid-dot: #35434e;
+    --accent: #ff966f;
+    --accent-ink: #22120c;
+    --accent-hover: #ffb092;
+    --accent-soft: #482d24;
+    --accent-soft-ink: #ffb59d;
+    --accent-soft-hover: #5b382d;
+    --accent-border: #db825f;
+    --focus: #ffc197;
+    --handle: #f58459;
+    --gap-tag: #21504f;
+    --gap-selected: #67d9c3;
+    --gap-selected-ink: #102523;
+    --warning-bg: #4a3420;
+    --warning-ink: #ffd298;
+    --info-bg: #1b3a38;
+    --info-ink: #a9e7d7;
+    --danger-bg: #4b292c;
+    --danger-ink: #ffb1ab;
+    --backdrop: #080d12b3;
+    --notice: #34434e;
+  }
+  :root[data-theme="dark"] dialog {
+    background: var(--page);
+    color: var(--ink);
+  }
+  :root[data-theme="dark"]
+    :is(button, select, input:not([type="number"]), summary):focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  :root[data-theme="dark"] #map polygon {
+    fill: var(--info-bg);
+    stroke: #6ba99e;
+  }
+  :root[data-theme="dark"] #map text {
+    fill: var(--info-ink);
   }
 }

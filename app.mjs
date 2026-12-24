@@ -1,6 +1,7 @@
 import {
   createIcons,
   Layers,
+  SunMoon,
   Undo2,
   Redo2,
   FolderOpen,
@@ -47,6 +48,7 @@ import { gallery } from "./gallery.mjs";
 createIcons({
   icons: {
     Layers,
+    SunMoon,
     Undo2,
     Redo2,
     FolderOpen,
@@ -67,6 +69,32 @@ createIcons({
 });
 const $ = (id) => document.getElementById(id),
   click = (id, f) => ($(id).onclick = f);
+const theme = $("theme");
+const themeStorageKey = "trayform.theme";
+const systemTheme = matchMedia("(prefers-color-scheme: dark)");
+try {
+  const savedTheme = localStorage.getItem(themeStorageKey);
+  if (savedTheme === "dark" || savedTheme === "light") theme.value = savedTheme;
+} catch {
+  // The selector remains usable when browser storage is unavailable.
+}
+function applyTheme() {
+  document.documentElement.dataset.theme =
+    theme.value === "system"
+      ? (systemTheme.matches ? "dark" : "light")
+      : theme.value;
+}
+theme.addEventListener("change", () => {
+  applyTheme();
+  try {
+    localStorage.setItem(themeStorageKey, theme.value);
+  } catch {
+    // Keep the selected theme for the current page.
+  }
+});
+systemTheme.addEventListener("change", applyTheme);
+applyTheme();
+
 const fresh = () => ({ ...defaults, bins: grid(defaults), i: 0 });
 let s = fresh(),
   unit = 1,

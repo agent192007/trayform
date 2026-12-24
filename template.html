@@ -1,7 +1,9 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Trayform — Drawer organizer</title>
 <style>STYLE</style>
 <header><div class="project-brand"><strong><i data-lucide="layers"></i>Trayform</strong><div class="current-project"><span id="projectName">Current layout</span><span id="projectStatus" role="status">Loading…</span></div></div><div class="push"></div>
-<div class="header-actions history-actions" role="group" aria-label="History"><button id="undo" title="Undo"><i data-lucide="undo-2"></i></button><button id="redo" title="Redo"><i data-lucide="redo-2"></i></button></div>
+<div class="header-actions history-actions" role="group" aria-label="Appearance and history">
+<span class="theme-picker"><i data-lucide="sun-moon"></i><select id="theme" class="theme-select" aria-label="Color theme" title="Color theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></span>
+<button id="undo" title="Undo"><i data-lucide="undo-2"></i></button><button id="redo" title="Redo"><i data-lucide="redo-2"></i></button></div>
 <div class="header-actions project-actions" role="group" aria-label="Editable project"><button id="myProjects" aria-haspopup="dialog" disabled><i data-lucide="folder-open"></i>My Projects</button><button id="openProject" title="Replace this project’s layout from a JSON file. You can undo the import.">Import JSON</button><button id="saveProject"><i data-lucide="save"></i>Download JSON</button><input id="projectFile" type="file" accept=".json,application/json" hidden></div>
 <div class="header-actions export-actions" role="group" aria-label="Print exports"><button id="guide"><i data-lucide="map"></i>Guide</button><button id="kit" class="primary"><i data-lucide="download"></i>Export kit</button></div></header>
 <main><aside>

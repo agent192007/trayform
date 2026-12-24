@@ -35,6 +35,8 @@ If the original app predates **Save project**, copy the full `trayform` value fr
 
 Import accepts files up to 4 MiB. If browser storage fails or another tab has changed the same project, autosave stops. Use **Download JSON** before reloading to preserve unsaved edits. Back up any unreadable legacy storage value before attempting recovery.
 
+The appearance preference is stored separately in `localStorage` under `trayform.theme`. An unset preference follows the device theme.
+
 ## Where to change things
 
 | File | Responsibility |

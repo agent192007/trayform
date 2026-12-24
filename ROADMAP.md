@@ -4,7 +4,7 @@ This is a proposed order of work. Start with [the setup guide](INFO.md). Update 
 
 ## Working baseline
 
-The local project library build passed 25 unit tests and 13 offline Chrome scenarios. See the [README](README.md) for controls. Reference checks used the signed-out editor. Its downloads required sign-in.
+The local dark mode build passed 25 unit tests and 14 offline Chrome scenarios. See the [README](README.md) for controls. Reference checks used the signed-out editor. Its downloads required sign-in.
 
 **Physical printing passed**, as confirmed by the user. The [print record](#3-verify-real-prints) still needs the printer settings and measured dimensions.
 
@@ -76,6 +76,8 @@ Verified on desktop and emulated phone screens in Chrome. A separate local HTTP 
 The [first automatic release](https://github.com/agent192007/trayform/actions/runs/51651421924) passed 25 unit tests and 13 offline Chrome scenarios. The server fetched the approved commit and the public HTTPS response matched the tracked page byte for byte. Isolated updater tests on Ubuntu and the home server covered a missing approval, a newer unapproved commit, concurrent runs, unchanged content, a rejected symlink and rollback after a simulated bad response.
 
 ## Quick regression checks
+
+The appearance smoke test covers live System theme changes, explicit Light and Dark choices, persistence across reload, both editor views, the project library and the light print stylesheet.
 
 Name dragging passed in offline Chrome with a mouse and simulated touch in both views. The browser tests also cover a full drawer, an exact-fit opening, snapping overrides, Escape, Undo, Redo and reload. Unit tests cover moving L-shaped bins and fitting bins into all four cutout orientations.
 
