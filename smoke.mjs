@@ -198,7 +198,9 @@ test("offline Trayform", async (t) => {
       await click("plan", "orbit", "myProjects");
       assert(await byId("projectLibrary").isVisible());
       assert.equal(await background("#projectLibrary"), darkPage);
+      await page.locator('#projectList[aria-busy="false"]').waitFor();
       await page.keyboard.press("Escape");
+      await byId("projectLibrary").waitFor({ state: "hidden" });
       await click("guide");
       assert(await byId("map").isVisible());
       await page.emulateMedia({ media: "print" });
