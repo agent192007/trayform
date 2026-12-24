@@ -993,6 +993,7 @@ summary {
   flex-wrap: wrap;
   gap: 6px;
 }
+#close,
 #projectLibraryClose {
   width: 42px;
   height: 42px;
@@ -1279,7 +1280,7 @@ summary {
 <div id="info"></div><div id="hint"></div>
 <div id="card"><button id="select"><span id="id"></span><span id="measure"></span></button><div class="push"></div><button id="single"><i data-lucide="download"></i>Bin STL</button></div>
 </article></main><div id="notice" role="status"></div>
-<dialog id="placement" aria-labelledby="guideTitle" closedby="any"><div class="row"><h1 id="guideTitle">Placement guide</h1><div class="push"></div><button id="pdf">Download PDF</button><button id="print">Print</button><button id="close">Close</button></div><div id="map"></div></dialog>
+<dialog id="placement" aria-labelledby="guideTitle" closedby="any"><div class="row"><h1 id="guideTitle">Placement guide</h1><div class="push"></div><button id="pdf">Download PDF</button><button id="print">Print</button><button id="close" aria-label="Close placement guide"><i data-lucide="x"></i></button></div><div id="map"></div></dialog>
 <dialog id="projectLibrary" aria-labelledby="projectLibraryTitle">
   <div class="library-header">
     <div><h1 id="projectLibraryTitle">My Projects</h1><p>Saved in this browser. Download a JSON backup to move a project.</p></div>
