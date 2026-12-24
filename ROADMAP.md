@@ -70,8 +70,10 @@ Verified on desktop and emulated phone screens in Chrome. A separate local HTTP 
 ## 6. Automatic releases
 
 - [x] Prepare a GitHub Actions workflow for pushes and pull requests. Check workflow syntax and run the local verification suite.
-- [ ] Run the workflow on GitHub and confirm that stale or failed builds stay out of production.
-- [ ] Install the read-only updater on the home server and verify the public build through Cloudflare.
+- [x] Run the workflow on GitHub and test the release gate with an unapproved commit in an isolated repository.
+- [x] Install the read-only updater on the home server and verify the public build through Cloudflare.
+
+The [first automatic release](https://github.com/agent192007/trayform/actions/runs/51651421924) passed 25 unit tests and 13 offline Chrome scenarios. The server fetched the approved commit and the public HTTPS response matched the tracked page byte for byte. Isolated updater tests on Ubuntu and the home server covered a missing approval, a newer unapproved commit, concurrent runs, unchanged content, a rejected symlink and rollback after a simulated bad response.
 
 ## Quick regression checks
 
