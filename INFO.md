@@ -55,6 +55,18 @@ Import accepts files up to 4 MiB. If browser storage fails or another tab has ch
 
 Dimensions are stored in millimeters. X increases to the right and Y toward the drawer front. Each bin footprint includes half the gap on each side. Use `size(s, b)` for printable dimensions. The selection `s.i` indexes the array, while `b.id` identifies a print file. A deleted ID can be reused. An L-shaped bin stores a corner cutout and `parts()` splits it into two rectangles for collision checks.
 
+## Automatic deployment
+
+1. Run `npm run build` and include the updated `index.html` with your source changes. The generated file uses LF line endings on every OS.
+2. Push to GitHub. [Test and deploy Trayform](https://github.com/agent192007/trayform/actions/workflows/release.yml) runs the isolated updater tests and `npm run verify` in Ubuntu with Chrome. Only a passing commit still at the tip of `main` advances the `production` branch. Leave that branch to the workflow.
+3. The home server checks every two minutes. It requires matching `main` and `production` commits and extracts only `index.html`. The updater checks the served page on port 8089 and restores the previous page on a mismatch. GitHub separately checks the public HTTPS response. If the public check times out, check the tunnel and server. An offline server will retry after reconnecting.
+
+### Server installation and recovery
+
+The existing Nginx container must serve `~/trayform/site` at `http://127.0.0.1:8089/`. Copy [install.sh](deploy/install.sh) and [update.sh](deploy/update.sh) into `~/trayform/deploy/` outside the public directory. Run `sh ~/trayform/deploy/install.sh` as the site owner. Register the printed public key under the private repository’s **Settings → Deploy keys** with write access off. Keep the private key on the server. The installer adds a user cron job and configures Git over SSH port 443.
+
+Run `cd ~/trayform/deploy && ./update.sh` to check immediately. Check `last-run.log` for the latest scheduled attempt. Use `crontab -e` to pause only the Trayform line if necessary. For a lasting rollback, revert the offending changes on `main`, rebuild and push. Server scripts are installed separately and never automatically executed from a fetched commit.
+
 ## Verify and hand off changes
 
 On a fresh checkout with Chrome installed, run `npm ci` then `npm run verify`. This runs the unit tests, rebuilds the offline file, checks `git diff --exit-code -- index.html` against the Git index and runs the browser suite. During development, use `npm run build` then `npm run smoke` to test a changed bundle before staging. Tests run against the local file in temporary profiles with networking disabled. Set `TRAYFORM_BROWSER` to `msedge` for installed Edge.

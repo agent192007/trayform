@@ -47,6 +47,8 @@ The original kit required sign-in. Its exact file contents and mesh construction
 
 ## Development
 
+Run `npm run build` after editing and include the regenerated `index.html` in your commit. The [GitHub Actions workflow](.github/workflows/release.yml) tests branch pushes and pull requests to `main`. Only a passing `main` commit is eligible for the [live site](https://trayform.pranesh.co.in/). See the [deployment guide](INFO.md#automatic-deployment).
+
 Use `npm run smoke` with Chrome installed to check the offline build. See [release checks](INFO.md#verify-and-hand-off-changes) for the full procedure.
 
 Use npm ci, npm test and npm run build to regenerate index.html. npm start optionally serves it at http://127.0.0.1:4173/. Reload after rebuilding.

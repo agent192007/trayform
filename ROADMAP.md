@@ -67,6 +67,12 @@ OrcaSlicer 2.5.1 sliced a 30 × 40 × 12 mm rectangle and a 60 × 60 × 12 mm L 
 
 Verified on desktop and emulated phone screens in Chrome. A separate local HTTP test upgraded the previous build with an L-shaped bin, restarted Chrome and compared the recovered layout with the original. Offline tests include deletion of the last project, unavailable storage, an unreadable legacy save and a simulated full database.
 
+## 6. Automatic releases
+
+- [x] Prepare a GitHub Actions workflow for pushes and pull requests. Check workflow syntax and run the local verification suite.
+- [ ] Run the workflow on GitHub and confirm that stale or failed builds stay out of production.
+- [ ] Install the read-only updater on the home server and verify the public build through Cloudflare.
+
 ## Quick regression checks
 
 Name dragging passed in offline Chrome with a mouse and simulated touch in both views. The browser tests also cover a full drawer, an exact-fit opening, snapping overrides, Escape, Undo, Redo and reload. Unit tests cover moving L-shaped bins and fitting bins into all four cutout orientations.

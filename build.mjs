@@ -49,5 +49,6 @@ const notices = [
   .join("\n\n");
 writeFileSync(
   "index.html",
-  read("index.html") + "\n<!--\n" + notices.replaceAll("--", "- -") + "\n-->",
+  (read("index.html") + "\n<!--\n" + notices.replaceAll("--", "- -") + "\n-->")
+    .replaceAll("\r\n", "\n"),
 );
