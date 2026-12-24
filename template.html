@@ -1,14 +1,32 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Trayform — Drawer organizer</title>
 <style>STYLE</style>
-<header><div class="project-brand"><strong><i data-lucide="layers"></i>Trayform</strong><div class="current-project"><span id="projectName">Current layout</span><span id="projectStatus" role="status">Loading…</span></div></div><div class="push"></div>
-<div class="header-actions history-actions" role="group" aria-label="Appearance and history">
-<span class="theme-picker"><i data-lucide="sun-moon"></i><select id="theme" class="theme-select" aria-label="Color theme" title="Color theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></span>
-<button id="undo" title="Undo"><i data-lucide="undo-2"></i></button><button id="redo" title="Redo"><i data-lucide="redo-2"></i></button></div>
-<div class="header-actions project-actions" role="group" aria-label="Editable project"><button id="myProjects" aria-haspopup="dialog" disabled><i data-lucide="folder-open"></i>My Projects</button><button id="openProject" title="Replace this project’s layout from a JSON file. You can undo the import.">Import JSON</button><button id="saveProject"><i data-lucide="save"></i>Download JSON</button><input id="projectFile" type="file" accept=".json,application/json" hidden></div>
-<div class="header-actions export-actions" role="group" aria-label="Print exports"><button id="guide"><i data-lucide="map"></i>Guide</button><button id="kit" class="primary"><i data-lucide="download"></i>Export kit</button></div></header>
+<header>
+  <strong><i data-lucide="layers"></i>Trayform</strong>
+  <button id="myProjects" title="My Projects" aria-label="My Projects" aria-haspopup="dialog" disabled>
+    <i data-lucide="folder-open"></i>
+    <span class="current-project"><span id="projectName">Current layout</span><span id="projectStatus" role="status">Loading…</span></span>
+    <i data-lucide="chevron-down"></i>
+  </button>
+  <div class="history-actions" role="group" aria-label="History">
+    <button id="undo" title="Undo" aria-label="Undo"><i data-lucide="undo-2"></i></button>
+    <button id="redo" title="Redo" aria-label="Redo"><i data-lucide="redo-2"></i></button>
+  </div>
+  <button id="guide"><i data-lucide="map"></i>Guide</button>
+  <button id="kit" class="primary"><i data-lucide="download"></i>Export kit</button>
+  <button id="moreActions" popovertarget="morePanel" title="More actions" aria-label="More actions"><i data-lucide="ellipsis"></i></button>
+  <div id="morePanel" popover aria-label="More actions" role="group">
+    <button id="openProject" title="Replace this project’s layout from a JSON file. You can undo the import."><i data-lucide="file-up"></i>Import JSON</button>
+    <button id="saveProject"><i data-lucide="file-down"></i>Download JSON</button>
+    <input id="projectFile" type="file" accept=".json,application/json" hidden>
+    <label class="theme-picker"><i data-lucide="sun-moon"></i>Theme
+      <select id="theme" aria-label="Color theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
+    </label>
+    <button id="about" aria-haspopup="dialog"><i data-lucide="info"></i>About Trayform</button>
+  </div>
+</header>
 <main><aside>
 <p id="storageWarning" role="status" hidden>Browser autosave is off. Use Download JSON to keep your changes.</p>
-<nav class="seg"><button id="drawer"><i data-lucide="ruler"></i>Drawer</button><button id="layout"><i data-lucide="layout-grid"></i>Layout</button><button id="bins"><i data-lucide="box"></i>Bins</button></nav>
+<nav class="seg" aria-label="Editor sections"><button id="drawer"><i data-lucide="ruler"></i>Drawer</button><button id="layout"><i data-lucide="layout-grid"></i>Layout</button><button id="bins"><i data-lucide="box"></i>Bins</button></nav>
 <div id="setup"><div class="row"><h1>Drawer setup</h1><div class="seg"><button id="mm">mm</button><button id="inch">in</button></div></div>
 <section><h2>Inside dimensions</h2><p>Measure between the inside walls of your drawer.</p><div id="dims" class="fields"></div></section>
 <button id="next" class="wide">Set up bin layout →</button>
@@ -21,8 +39,9 @@
 <p id="gridNote">Changing the grid replaces custom sizes and gaps. Undo restores your layout.</p>
 <button id="even" class="wide"><i data-lucide="grid-3x3"></i>Reset grid</button>
 <button id="removeAll" class="wide"><i data-lucide="trash-2"></i>Remove all bins</button>
-<section><h2>Choose a bin</h2><div id="choices"></div></section></div>
+<section id="binChoices"><h2>Choose a bin</h2><div id="choices"></div></section></div>
 <div id="editor"><div class="row"><h1>Bin settings</h1><button id="remove" title="Delete bin"><i data-lucide="trash-2"></i>Delete bin</button></div>
+<p id="emptyBins" hidden>Add a bin to fill the drawer, or choose Layout → Reset grid to rebuild the grid.</p>
 <div id="edit"><select id="pick" aria-label="Selected bin"></select>
 <div class="seg"><button id="alone">Bin only</button><button id="shared">Shared divider</button></div><p id="help"></p>
 <label class="check"><input type="checkbox" id="snap" checked> Snap to nearby edges</label>
@@ -33,23 +52,23 @@
 <div id="create"><h1>Add a bin</h1><p id="choose"></p>
 <div id="options"><label>Open space<select id="gap"></select></label>
 <h2>Bin shape</h2><div class="seg" id="shapes"><button>Rectangle</button><button>Square</button><button>L-shaped</button></div>
-<p>Outside dimensions</p><h2 id="proposed"></h2>
+<p>Outside dimensions</p><h2 id="proposed" aria-live="polite"></h2>
 <button id="confirm" class="wide primary">Add bin</button></div>
 <button id="cancel" class="wide">Cancel</button></div>
 <p id="warning" role="status"></p><p id="rotateWarning" role="status"></p></aside>
 <article><div id="scene"><div id="labels"></div></div>
-<div id="views" class="seg"><button id="orbit"><i data-lucide="box"></i>3D view</button><button id="plan"><i data-lucide="panels-top-left"></i>Top view</button></div>
-<div id="tools"><button id="plus" title="Zoom in"><i data-lucide="plus"></i></button><button id="minus" title="Zoom out"><i data-lucide="minus"></i></button><button id="fit" title="Reset camera"><i data-lucide="maximize"></i></button></div>
+<div id="views" role="group" aria-label="Camera view" class="seg"><button id="orbit"><i data-lucide="box"></i>3D view</button><button id="plan"><i data-lucide="panels-top-left"></i>Top view</button></div>
+<div id="tools"><button id="plus" aria-label="Zoom in" title="Zoom in"><i data-lucide="plus"></i></button><button id="minus" aria-label="Zoom out" title="Zoom out"><i data-lucide="minus"></i></button><button id="fit" aria-label="Reset camera" title="Reset camera"><i data-lucide="maximize"></i></button></div>
 <div id="info"></div><div id="hint"></div>
 <div id="card"><button id="select"><span id="id"></span><span id="measure"></span></button><div class="push"></div><button id="single"><i data-lucide="download"></i>Bin STL</button></div>
 </article></main><div id="notice" role="status"></div>
-<dialog><div class="row"><h1>Placement guide</h1><div class="push"></div><button id="pdf">Download PDF</button><button id="print">Print</button><button id="close">Close</button></div><div id="map"></div></dialog>
+<dialog id="placement" aria-labelledby="guideTitle" closedby="any"><div class="row"><h1 id="guideTitle">Placement guide</h1><div class="push"></div><button id="pdf">Download PDF</button><button id="print">Print</button><button id="close">Close</button></div><div id="map"></div></dialog>
 <dialog id="projectLibrary" aria-labelledby="projectLibraryTitle">
   <div class="library-header">
-    <div><h1 id="projectLibraryTitle">My Projects</h1><p>Saved in this browser. Download JSON for a backup.</p></div>
+    <div><h1 id="projectLibraryTitle">My Projects</h1><p>Saved in this browser. Download a JSON backup to move a project.</p></div>
     <div class="library-buttons">
       <button id="newProject" class="primary"><i data-lucide="plus"></i>New project</button>
-      <button id="projectLibraryClose" type="button" autofocus>Close library</button>
+      <button id="projectLibraryClose" type="button" aria-label="Close library" autofocus><i data-lucide="x"></i></button>
     </div>
   </div>
   <p id="projectLibraryError" role="alert" hidden></p>
@@ -62,6 +81,39 @@
     <div class="library-buttons">
       <button id="projectActionCancel" type="button">Cancel</button>
       <button id="projectActionConfirm" type="submit" class="primary"></button>
+    </div>
+  </form>
+</dialog>
+<dialog closedby="any" id="aboutDialog" aria-labelledby="aboutTitle">
+  <form method="dialog" class="row">
+    <h1 id="aboutTitle"><i data-lucide="layers"></i>About Trayform</h1>
+    <div class="push"></div>
+    <button id="aboutClose" aria-label="Close About Trayform" autofocus><i data-lucide="x"></i></button>
+  </form>
+  <p>Trayform helps you design and 3D print bins that fit your drawer. Enter the inside dimensions, arrange your bins in Top or 3D view, then export the STL files and placement guide.</p>
+  <h2>Where your projects live</h2>
+  <p>Trayform saves your designs in this browser on this device. Select the project name in the toolbar to open <b>My Projects</b>.</p>
+  <p>Before clearing browser data or switching devices, use <b>More → Download JSON</b> to save an editable backup. Restore it with <b>Import JSON</b> in a new project.</p>
+  <h2>Enjoying Trayform?</h2>
+  <div class="support">
+    <p>If Trayform saved you time, help others find it on GitHub or chip in for my next spool of filament.</p>
+    <div class="support-links">
+      <a href="https://github.com/agent192007/trayform" target="_blank" rel="noopener noreferrer"><i data-lucide="star"></i>Star on GitHub</a>
+      <a href="https://github.com/agent192007" target="_blank" rel="noopener noreferrer"><i data-lucide="user-plus"></i>Follow on GitHub</a>
+      <a class="filament" href="https://buymeacoffee.com/pranesh_s" target="_blank" rel="noopener noreferrer"><i data-lucide="spool"></i>Buy me some filament</a>
+    </div>
+  </div>
+</dialog>
+<dialog id="supportDialog" aria-labelledby="supportTitle" closedby="any">
+  <form method="dialog">
+    <div class="row">
+      <h1 id="supportTitle"><i data-lucide="circle-check"></i>Your print kit is ready!</h1>
+      <div class="push"></div>
+      <button aria-label="Close"><i data-lucide="x"></i></button>
+    </div>
+    <div class="row support-footer">
+      <label class="check"><input type="checkbox" id="hideSupport"> Don’t show this again</label>
+      <button id="continueDesigning" autofocus>Continue designing</button>
     </div>
   </form>
 </dialog>

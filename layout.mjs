@@ -1,8 +1,8 @@
 // Coordinates include half the bin gap. origin is the back left of the usable area.
 export const defaults = {
-  w: 609.6,
-  d: 457.2,
-  h: 76.2,
+  w: 610,
+  d: 460,
+  h: 80,
   cols: 3,
   rows: 2,
   height: 50.8,

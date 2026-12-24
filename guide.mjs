@@ -2,7 +2,7 @@ import { PDFDocument, rgb } from "pdf-lib";
 import { center, label, size, offset } from "./layout.mjs";
 import { outline } from "./model.mjs";
 import { bedFit, defaultBed } from "./bed.mjs";
-function plan(s) {
+function plan(s, labelScale = 1) {
   return s.bins.map((b) => {
     let [cx, cy] = center(b);
     let points = outline(s, b).map(([x, y]) => [
@@ -15,8 +15,8 @@ function plan(s) {
       y: offset(s) + b.y + cy,
       name: label(b),
       font: Math.min(
-        s.w / 32,
-        s.d / 22,
+        (s.w / 32) * labelScale,
+        (s.d / 22) * labelScale,
         (b.w - (b.cut?.w || 0)) / 3,
         (b.d - (b.cut?.d || 0)) / 2,
       ),
@@ -46,12 +46,12 @@ export function guide(s, bed = defaultBed) {
     title(s) +
     "</h2><p>" +
     instructions(bed) +
-    '</p><svg style="width:100%;max-height:40vh" viewBox="0 0 ' +
+    '</p><svg role="img" aria-label="Bin placement, drawer front at bottom" style="width:100%;max-height:40vh" viewBox="0 0 ' +
     s.w +
     " " +
     s.d +
     '">' +
-    plan(s)
+    plan(s, 1.5)
       .map(
         (b) =>
           '<polygon points="' +
@@ -60,7 +60,7 @@ export function guide(s, bed = defaultBed) {
           b.x +
           '" y="' +
           b.y +
-          '" text-anchor="middle" dominant-baseline="middle" font-size="' +
+          '" text-anchor="middle" dominant-baseline="middle" font-weight="600" font-size="' +
           b.font +
           '">' +
           b.name +

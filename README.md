@@ -4,19 +4,21 @@
 
 Open index.html in a WebGL 2 browser. All code, fonts and icons are bundled locally.
 
-Use the **Color theme** menu in the header to choose **Light**, **Dark** or **System**. The browser remembers your choice across projects. **System** follows your device’s appearance.
+Choose **More (⋯) → About Trayform** for an overview, backup instructions and optional support links. These links also appear after each kit download starts. Choose **Don’t show this again** to hide future export prompts in this browser.
+
+Use **More (⋯) → Theme** to choose **Light**, **Dark** or **System**. The browser remembers your choice across projects. **System** follows your device’s appearance.
 
 ## Save and reopen a design
 
-Choose **My Projects → New project** and enter a name. Trayform saves completed edits automatically and reopens the last active project. Wait for **Saved** before closing the tab. Your previous single browser save appears as **Recovered project** on first use.
+Click the project name in the header to open **My Projects**. Choose **New project** and enter a name. Trayform saves completed edits automatically and reopens the last active project. Wait for **Saved** before closing the tab. Your previous single browser save appears as **Recovered project** on first use.
 
 Use **My Projects** to open a preview, rename a design, duplicate it before experimenting or delete it after confirmation. Switching projects clears Undo and Redo. Deleting the last project starts a fresh default drawer.
 
-**Projects stay in this browser on this device.** Other browsers, profiles, website addresses and local files can have separate libraries. Clearing site data or ending a private session can erase projects. Use **Download JSON** for backups and transfers. If saving fails, download the current design before reloading.
+**Projects stay in this browser on this device.** Other browsers, profiles, website addresses and local files can have separate libraries. Clearing site data or ending a private session can erase projects. Open **More (⋯)** for **Download JSON** and **Import JSON**. If saving fails, download the current design before reloading.
 
 To bring a backup into the library, create a new project first. **Import JSON** replaces the active layout and can be undone during the same session. Files up to 4 MiB are accepted. Invalid files and unsupported versions leave the current design unchanged. See [transfer instructions](INFO.md#move-an-editable-drawer-design).
 
-Use **Export kit** for printing. The ZIP contains printable parts and guides. Keep the JSON file for future edits.
+Use **Export kit** for printing. The ZIP takes the project name, for example **Kitchen drawer.zip**, and contains printable parts and guides. Keep the JSON file for future edits.
 
 ## Drawer organizer feature comparison
 
@@ -43,7 +45,9 @@ Compared with the signed-out editor at https://stlbuddy.com/drawer-organizer. Th
 
 ## Verification and limits
 
-A 609.6 × 457.2 mm drawer with three columns and two rows yields 202 × 227.2 mm bins. Setting B01 to 100 mm wide leaves a 101.2 mm opening. Adding an L there leaves a 50.2 × 113.2 mm space. In a fresh grid with Shared divider, changing B01 to 150 mm wide makes B02 254 mm wide and leaves the next row unchanged.
+New projects and **Drawer → Restore defaults** use a 610 × 460 × 80 mm drawer with six bins measuring approximately 202.13 × 228.6 × 50.8 mm each. Existing projects retain their dimensions.
+
+For comparison with the original reference, a 609.6 × 457.2 mm drawer with three columns and two rows yields 202 × 227.2 mm bins. Setting B01 to 100 mm wide leaves a 101.2 mm opening. Adding an L there leaves a 50.2 × 113.2 mm space. In a fresh grid with Shared divider, changing B01 to 150 mm wide makes B02 254 mm wide and leaves the next row unchanged.
 
 The original kit required sign-in. Its exact file contents and mesh construction were not compared. Trayform uses its own rounded geometry, snap threshold and gap search. Complex openings may be split into different choices. Always check slicer results, printer dimensions and physical fit before printing a full set.
 

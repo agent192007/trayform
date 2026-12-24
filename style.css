@@ -7,8 +7,10 @@
 }
 :root {
   color-scheme: light;
-  --accent: #ed5829;
+  --accent: #c44118;
+  --muted: #58646b;
   --line: #e2e4e4;
+  --field-border: #b7c0c5;
 }
 body {
   margin: 0;
@@ -30,23 +32,25 @@ h2,
   align-items: center;
 }
 header {
-  height: 72px;
-  padding: 0 28px;
+  --gutter: clamp(12px, 2vw, 28px);
+  height: 68px;
+  padding-inline: var(--gutter);
+  gap: 8px;
   border-bottom: 1px solid var(--line);
-  gap: 6px;
 }
-.header-actions {
+header strong {
+  padding-right: 20px;
+  border-right: 1px solid var(--line);
+}
+.history-actions {
   display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.project-actions {
-  border-inline: 1px solid var(--line);
-  padding-inline: 10px;
+  margin-left: auto;
+  padding-right: 12px;
+  border-right: 1px solid var(--line);
 }
 strong {
   font-size: 23px;
-  letter-spacing: -1px;
+  letter-spacing: -0.04em;
   gap: 9px;
 }
 svg.lucide {
@@ -62,18 +66,22 @@ strong svg.lucide {
   width: 35px;
   height: 35px;
 }
-.project-brand {
-  display: flex;
-  align-items: center;
-  gap: 14px;
+#myProjects {
   min-width: 0;
+  padding: 6px 10px;
+  text-align: left;
+}
+#myProjects:disabled {
+  opacity: 1;
+}
+#myProjects svg {
+  flex-shrink: 0;
+  color: var(--muted, #60696e);
 }
 .current-project {
   display: grid;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
-  padding-left: 14px;
-  border-left: 1px solid var(--line);
 }
 #projectName {
   overflow: hidden;
@@ -85,13 +93,6 @@ strong svg.lucide {
 #projectStatus {
   color: var(--muted, #60696e);
   font-size: 11px;
-}
-#myProjects {
-  background: var(--accent-soft, #ffede5);
-  color: var(--accent-soft-ink, #a5340d);
-}
-#myProjects:hover:not(:disabled) {
-  background: var(--accent-soft-hover, #ffe0d1);
 }
 .push {
   flex: 1;
@@ -128,16 +129,62 @@ button:disabled {
 }
 .primary:hover,
 #single:hover {
-  background: var(--accent-hover, #cf461a);
+  background: var(--accent-hover, #a63412);
 }
-#guide {
-  border: 1px solid var(--line);
+header button:not(.primary) {
+  background: transparent;
+  min-height: 40px;
+}
+header button:not(:disabled):not(.primary):hover,
+header:has(:popover-open) #moreActions {
+  background: var(--surface-hover, #f1f2f2);
+}
+:is(button, select, input:not([type="number"]), summary, a):focus-visible {
+  outline: 2px solid var(--focus, #ab3715);
+}
+#kit {
   padding: 11px 16px;
+}
+#morePanel {
+  position: fixed;
+  inset: 60px var(--gutter) auto auto;
+  width: min(260px, 94vw);
+  max-height: calc(100dvh - 72px);
+  padding: 6px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface, white);
+  color: inherit;
+  box-shadow: 0 10px 28px #08152424;
+}
+#morePanel button, .theme-picker {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  min-height: 44px;
+  padding-inline: 12px;
+  font-size: 14px;
+  font-weight: 500;
+  color: inherit;
+}
+.theme-picker {
+  border-top: 1px solid var(--line);
+  margin-top: 4px;
+  padding-block: 10px 4px;
+}
+#theme {
+  width: auto;
+  margin: 0 0 0 auto;
+  padding: 7px;
+  cursor: pointer;
 }
 main {
   display: grid;
   grid-template-columns: 340px 1fr;
-  height: calc(100dvh - 72px);
+  height: calc(100dvh - 68px);
 }
 aside {
   padding: 26px;
@@ -198,6 +245,7 @@ label div {
 }
 label div:focus-within {
   border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft, #ffede5);
 }
 input[type="number"] {
   width: 0;
@@ -208,6 +256,7 @@ input[type="number"] {
   outline: none;
   color: var(--ink, #22292e);
   background: var(--field, Field);
+  font-variant-numeric: tabular-nums;
   appearance: textfield;
 }
 input::-webkit-inner-spin-button {
@@ -306,7 +355,7 @@ canvas,
 #views .active,
 #id {
   background: var(--accent-soft, #ffede5);
-  color: var(--accent-soft-ink, #c84212);
+  color: var(--accent-soft-ink, #a5340d);
 }
 #info {
   right: 26px;
@@ -352,7 +401,14 @@ canvas,
   padding-block: 9px;
 }
 .check {
-  gap: 6px;
+  gap: 7px;
+  cursor: pointer;
+  min-height: 28px;
+}
+.check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
 }
 input {
   accent-color: var(--accent);
@@ -391,13 +447,134 @@ dialog {
 dialog::backdrop {
   background: var(--backdrop, #17252b60);
 }
-@media (max-width: 990px) {
-  header {
-    padding-inline: 14px;
+#placement {
+  padding: 0;
+}
+#placement > .row {
+  padding: 14px 18px;
+  background: var(--page, white);
+  border-bottom: 1px solid var(--line);
+}
+#map {
+  padding: 0 20px;
+  font-variant-numeric: tabular-nums;
+}
+#map section {
+  border: 0;
+  padding-block: 16px;
+}
+#map p {
+  font-size: 13px;
+  margin-top: 8px;
+}
+#map svg {
+  margin-top: 14px;
+}
+#map b ~ p {
+  color: inherit;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  white-space: pre-wrap;
+}
+@media screen and (min-height: 500px) {
+  #placement > .row {
+    position: sticky;
+    top: 0;
   }
-  .project-actions svg {
+}
+@media (max-width: 560px) {
+  #guideTitle {
+    width: 100%;
+  }
+  #placement .push {
     display: none;
   }
+  #placement > .row {
+    padding: 12px;
+    gap: 6px;
+  }
+  #placement button {
+    padding-inline: 8px;
+  }
+  #map {
+    padding: 0 14px;
+  }
+}
+#aboutDialog, #supportDialog {
+  width: min(480px, 94%);
+  padding: clamp(18px, 4vw, 28px);
+}
+#aboutTitle, #supportTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 21px;
+  margin: 0;
+}
+#aboutTitle svg, #supportTitle svg {
+  color: var(--accent);
+  width: 26px;
+  height: 26px;
+}
+#aboutDialog p, #supportDialog p {
+  color: var(--muted, #505c63);
+  line-height: 1.6;
+  margin: 12px 0 0;
+}
+.support-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(156px, 1fr));
+  gap: 10px;
+  margin-top: 18px;
+}
+.support-links a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 6px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: inherit;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+.support-links a:hover {
+  background: var(--surface-hover, #f1f2f2);
+}
+.support-links .filament {
+  grid-column: 1 / -1;
+  background: #ffda55;
+  color: #302309;
+  border: 0;
+  font-size: 15px;
+}
+.support-links .filament:hover {
+  background: #ffe589;
+}
+.support-footer {
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.support-footer label {
+  flex: 1 0 auto;
+  cursor: pointer;
+}
+#continueDesigning {
+  background: var(--accent-soft, #ffede5);
+  color: var(--accent-soft-ink, #a5340d);
+}
+#aboutDialog h2 {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  margin: 18px 0 0;
+  font-size: 16px;
+}
+@media (max-width: 990px) {
   #info {
     display: none;
   }
@@ -415,31 +592,9 @@ dialog::backdrop {
   }
 }
 @media (max-width: 720px) {
-  header {
-    padding: 0 6px;
-    height: 60px;
-    gap: 4px;
-  }
-  .header-actions {
-    gap: 2px;
-  }
-  .project-actions {
-    padding-inline: 3px;
-  }
-  strong {
-    font-size: 17px;
-    gap: 4px;
-  }
-  header button,
-  #guide,
   .primary {
     padding: 9px 6px;
-    margin: 0;
     font-size: 12px;
-  }
-  #guide svg,
-  .primary svg {
-    display: none;
   }
   main {
     display: flex;
@@ -469,25 +624,48 @@ dialog::backdrop {
     font-size: 10px;
   }
 }
-@media (max-width: 560px) {
+@media (max-width: 720px) {
   header {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 4px;
+    grid-template-columns: 1fr auto auto auto;
     height: auto;
-    padding: 6px;
+    padding-block: 6px;
+    gap: 4px;
   }
-  header .push {
+  header strong {
+    grid-column: 1 / 3;
+    font-size: 18px;
+    padding: 0;
+    border: 0;
+    gap: 6px;
+  }
+  #myProjects {
+    grid-column: 3 / 5;
+    max-width: 48vw;
+    justify-self: end;
+    padding-inline: 4px;
+  }
+  #myProjects svg:first-child {
     display: none;
   }
-  .history-actions,
-  .export-actions {
-    justify-self: end;
-  }
-  .project-actions {
-    flex-wrap: wrap;
-    border: 0;
+  .history-actions {
+    margin-left: 0;
     padding: 0;
+    border: 0;
+  }
+  #kit, #guide {
+    padding-inline: 9px;
+    font-size: 13px;
+    height: 40px;
+  }
+  #morePanel {
+    top: 102px;
+    max-height: calc(100dvh - 110px);
+  }
+}
+@media (max-width: 374px) {
+  #guide svg, #kit svg {
+    display: none;
   }
 }
 @media print {
@@ -514,13 +692,14 @@ dialog::backdrop {
     min-height: 520px;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 880px) {
   #hint {
-    font-size: 10px;
+    font-size: 11px;
     white-space: normal;
     width: 95%;
     text-align: center;
-    line-height: 1.25;
+    line-height: 1.3;
+    text-wrap: balance;
   }
   #scene {
     bottom: 235px;
@@ -533,18 +712,18 @@ aside {
   padding: 20px 22px;
 }
 nav.seg {
-  margin-bottom: 22px;
+  margin-bottom: 18px;
 }
 aside .seg button {
   flex: 1;
-  padding: 9px 8px;
-  font-size: 12px;
+  padding: 10px 5px;
+  font-size: 13px;
   gap: 5px;
 }
 aside .seg button.active,
 #choices .active {
   background: var(--accent-soft, #ffede5);
-  color: var(--accent-soft-ink, #c84212);
+  color: var(--accent-soft-ink, #a5340d);
 }
 .wide,
 select,
@@ -564,22 +743,6 @@ select {
   background: var(--surface, white);
   color: inherit;
 }
-.theme-picker {
-  position: relative;
-}
-.theme-picker svg.lucide {
-  position: absolute;
-  left: 8px;
-  top: 50%;
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-.theme-select {
-  width: auto;
-  margin: 0;
-  padding: 8px 8px 8px 30px;
-  cursor: pointer;
-}
 select {
   border-color: var(--field-border, var(--line));
 }
@@ -598,7 +761,7 @@ select {
 #next:hover,
 #pdf:hover,
 #confirm:hover {
-  background: var(--accent-hover, #ce471b);
+  background: var(--accent-hover, #a63412);
 }
 #choices {
   display: grid;
@@ -607,7 +770,19 @@ select {
   margin-top: 16px;
 }
 #choices button {
-  padding: 8px;
+  padding: 10px 6px;
+}
+#choices button:hover:not(.active),
+.seg button:hover:not(.active, :disabled) {
+  background: var(--surface-hover, #e2e6e7);
+}
+#choices button.active, aside .seg button.active {
+  font-weight: 650;
+}
+#proposed {
+  font-variant-numeric: tabular-nums;
+  margin-top: 4px;
+  font-size: 17px;
 }
 #help {
   margin: 10px 0;
@@ -616,14 +791,14 @@ select {
 #part {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 16px;
+  gap: 12px;
 }
 #dims label,
 #part label {
   display: grid;
   grid-template-columns: 1fr 42%;
   align-items: center;
-  gap: 6px;
+  row-gap: 2px;
   font-size: 13px;
 }
 #dims label div,
@@ -640,7 +815,7 @@ input[type="range"] {
   width: 100%;
   cursor: pointer;
   padding: 0;
-  height: 15px;
+  height: 22px;
 }
 #all label,
 #fitFields label {
@@ -709,9 +884,9 @@ summary {
   border: 2px solid white;
 }
 .tag.gap.selected {
-  background: var(--gap-selected, #008879);
+  background: var(--gap-selected, #007367);
   color: var(--gap-selected-ink, white);
-  outline: 2px solid var(--gap-selected, #008879);
+  outline: 2px solid var(--gap-selected, #007367);
 }
 .tag {
   padding: 4px 7px;
@@ -759,7 +934,7 @@ summary {
     bottom: 67px;
   }
   #scene {
-    bottom: 87px;
+    bottom: 96px;
     top: 52px;
   }
   nav.seg {
@@ -774,6 +949,12 @@ summary {
   }
 }
 @media (any-pointer: coarse) {
+  #choices button, .project-card-actions button, #tools button, aside .seg button {
+    min-height: 42px;
+  }
+  input[type="range"] {
+    height: 30px;
+  }
   .handle,
   .handle.height {
     width: 34px;
@@ -811,13 +992,17 @@ summary {
   flex-wrap: wrap;
   gap: 6px;
 }
-#projectLibraryClose,
+#projectLibraryClose {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+}
 #projectActionCancel {
   border: 1px solid var(--line);
 }
 #projectList {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
   grid-auto-rows: max-content;
   align-content: start;
   min-height: 0;
@@ -891,17 +1076,23 @@ summary {
 .project-card-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  padding: 3px 5px;
+  padding: 6px;
+  gap: 4px;
   border-top: 1px solid var(--line);
 }
 .project-card-actions button {
-  padding: 9px 6px;
-  font-size: 11px;
+  padding: 9px 3px;
+  font-size: 12px;
+  min-height: 38px;
+  background: transparent;
 }
-.project-delete {
+.project-card-actions button:hover {
+  background: var(--surface-hover, #f1f2f2);
+}
+#remove, #removeAll, .project-delete {
   color: var(--danger-ink, #a12b21);
 }
-.project-delete:hover {
+#remove:hover, #removeAll:hover:not(:disabled), .project-card-actions .project-delete:hover {
   background: var(--danger-bg, #fff0ed);
 }
 #projectActionForm {
@@ -947,62 +1138,12 @@ summary {
   outline: 2px solid var(--focus, #ab3715);
   outline-offset: -3px;
 }
-@media (max-width: 950px) {
-  header {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    height: 104px;
-    padding: 6px 14px;
-    gap: 4px;
-  }
-  header .push {
-    display: none;
-  }
-  .history-actions,
-  .export-actions {
-    justify-self: end;
-  }
-  .project-actions {
-    flex-wrap: wrap;
-    border: 0;
-    padding: 0;
-  }
-  main {
-    height: calc(100dvh - 104px);
-  }
-}
 @media (max-width: 720px) {
-  header {
-    height: auto;
-    padding: 6px;
-  }
-  .project-brand {
-    gap: 9px;
-  }
-  .current-project {
-    padding-left: 9px;
-  }
-  #projectName {
-    font-size: 12px;
-  }
-  .theme-picker svg.lucide {
-    display: none;
-  }
-  .theme-select {
-    font-size: 12px;
-    padding: 6px 3px;
-  }
-  header :is(.project-actions, .export-actions) button {
-    font-size: 11px;
-  }
-  main {
-    height: auto;
-  }
   #projectList {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@media (max-width: 440px) {
+@media (max-width: 540px) {
   #projectList {
     grid-template-columns: minmax(0, 1fr);
     padding: 16px;

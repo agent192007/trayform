@@ -57,9 +57,26 @@ test("STLs have matching reversed edges, unit normals and correct dimensions", (
     }
 });
 
-const fresh = () => ({ ...defaults, bins: grid(defaults), i: 0 });
+const referenceDimensions = { w: 609.6, d: 457.2, h: 76.2 };
+function fresh(overrides) {
+  const settings = { ...defaults, ...overrides };
+  return { ...settings, bins: grid(settings), i: 0 };
+}
+
+test("the default drawer is 610 × 460 × 80 mm with a 3 × 2 grid", () => {
+  const s = fresh();
+  assert.deepEqual([s.w, s.d, s.h], [610, 460, 80]);
+  assert.deepEqual([s.cols, s.rows, s.height], [3, 2, 50.8]);
+  assert.equal(s.bins.length, 6);
+  for (const bin of s.bins) {
+    assert.deepEqual(size(s, bin), [202.133333, 228.6, 50.8]);
+  }
+  assert(valid(s));
+  assert.deepEqual(decodeProject(encodeProject(s)), s);
+});
+
 test("shared edges stop at corners and continue through T junctions", () => {
-  let s = fresh();
+  let s = fresh(referenceDimensions);
   setBin(s, "w", 150, true);
   assert.deepEqual(
     s.bins.map((b) => size(s, b)[0]),
@@ -73,7 +90,7 @@ test("shared edges stop at corners and continue through T junctions", () => {
   assert(valid(s));
 });
 test("drag clamps, snaps and supports alt bypass", () => {
-  let s = fresh();
+  let s = fresh(referenceDimensions);
   dragEdge(s, "x", 1, -900, false, false);
   assert.equal(size(s, s.bins[0])[0], 22);
   dragEdge(s, "x", 1, 179, false, true);
@@ -250,7 +267,7 @@ test("moving bins recognizes every corner cutout and preserves a moved L", () =>
 });
 
 test("independent rectangular gaps, square and nested L cutout", () => {
-  let s = fresh();
+  let s = fresh(referenceDimensions);
   assert.equal(gaps(s).length, 0);
   setBin(s, "w", 100, false);
   let g = gaps(s)[0];
@@ -276,7 +293,7 @@ test("gap choices respect the minimum width for every arm of a new L", () => {
     [157.2, ["Rectangle", "Square"]],
     [156.4, ["Rectangle", "Square", "L-shaped"]],
   ]) {
-    const s = fresh();
+    const s = fresh(referenceDimensions);
     setBin(s, "w", width, false);
     assert.deepEqual(
       Object.keys(gaps(s)[0] ?? {}),
@@ -287,7 +304,7 @@ test("gap choices respect the minimum width for every arm of a new L", () => {
 });
 
 test("disconnected openings keep distinct sizes and every shape fits", () => {
-  const s = fresh();
+  const s = fresh(referenceDimensions);
   setBin(s, "w", 100, false);
   s.i = 2;
   setBin(s, "w", 120, false);
@@ -355,7 +372,7 @@ test("gap proposals fit across nearly coincident fractional edges", () => {
 });
 
 test("moving a shared divider keeps the inner corner of touching L bins anchored", () => {
-  const s = fresh();
+  const s = fresh(referenceDimensions);
   for (const i of [0, 1]) {
     s.i = i;
     setBin(s, "w", 100, false);
@@ -374,7 +391,7 @@ test("moving a shared divider keeps the inner corner of touching L bins anchored
 });
 
 test("project files preserve editable layouts, nested cutouts and selection", () => {
-  const s = fresh();
+  const s = fresh(referenceDimensions);
   setBin(s, "w", 100, false);
   insert(s, gaps(s)[0]["L-shaped"]);
   setBin(s, "h", 40);
@@ -392,9 +409,9 @@ test("project files preserve editable layouts, nested cutouts and selection", ()
   assert.deepEqual(decodeProject(encodeProject(empty)), empty);
 });
 
-test("older autosaves restore the original margin, bin IDs and custom heights", () => {
-  const dimensions = { ...defaults, gap: 0.2, margin: 0.1 };
-  const s = { ...dimensions, bins: grid(dimensions), i: 3 };
+test("older autosaves preserve drawer dimensions and restore the original margin, bin IDs and custom heights", () => {
+  const s = fresh({ ...referenceDimensions, gap: 0.2, margin: 0.1 });
+  s.i = 3;
   setBin(s, "h", 40);
   const { margin, ...legacy } = s;
   legacy.bins = s.bins.map(({ id, custom, ...b }) => b);
@@ -416,7 +433,10 @@ test("invalid project types, ranges, IDs, selection and geometry are rejected", 
     /unsupported/,
   );
   assert.throws(
-    () => decodeProject(encodeProject(fresh()).replace("609.6", "1e400")),
+    () =>
+      decodeProject(
+        encodeProject(fresh()).replace(`"w": ${defaults.w},`, '"w": 1e400,'),
+      ),
     /drawer width/,
   );
 
@@ -469,7 +489,7 @@ test("project import discards fields outside the layout format", () => {
 
 test("all four L orientations fit a corner bin and export as closed meshes", () => {
   for (let i of [0, 2, 3, 5]) {
-    let s = fresh();
+    let s = fresh(referenceDimensions);
     s.i = i;
     setBin(s, "w", 100, false);
     setBin(s, "d", 100, false);
@@ -485,7 +505,7 @@ test("all four L orientations fit a corner bin and export as closed meshes", () 
   }
 });
 test("fit allowances scale layout, minimum size and height", () => {
-  let s = fresh();
+  let s = fresh(referenceDimensions);
   assert.equal(drawerMin(s, "w").toFixed(1), "69.6");
   setDrawer(s, "margin", 2);
   setDrawer(s, "gap", 1.5);
@@ -499,7 +519,7 @@ test("fit allowances scale layout, minimum size and height", () => {
   assert.equal(s.bins[0].id, 1);
 });
 test("bed fit uses actual outside dimensions and checks both orientations", () => {
-  const s = fresh();
+  const s = fresh(referenceDimensions);
   const b = s.bins[0];
   assert.equal(bedFit(s, b), "fits");
   assert.equal(bedFit(s, b, { w: 202, d: 227.2 }), "fits");

@@ -2,10 +2,19 @@ import {
   createIcons,
   Layers,
   SunMoon,
+  Star,
+  UserPlus,
+  Spool,
+  CircleCheck,
+  Info,
+  X,
   Undo2,
   Redo2,
   FolderOpen,
-  Save,
+  ChevronDown,
+  FileUp,
+  FileDown,
+  Ellipsis,
   Map as MapIcon,
   Download,
   Ruler,
@@ -49,10 +58,19 @@ createIcons({
   icons: {
     Layers,
     SunMoon,
+    Star,
+    UserPlus,
+    Spool,
+    CircleCheck,
+    Info,
+    X,
     Undo2,
     Redo2,
     FolderOpen,
-    Save,
+    ChevronDown,
+    FileUp,
+    FileDown,
+    Ellipsis,
     Map: MapIcon,
     Download,
     Ruler,
@@ -69,6 +87,14 @@ createIcons({
 });
 const $ = (id) => document.getElementById(id),
   click = (id, f) => ($(id).onclick = f);
+const morePanel = $("morePanel");
+function closeActions() {
+  morePanel.hidePopover();
+  $("moreActions").focus();
+}
+morePanel.addEventListener("click", (event) => {
+  if (event.target.closest("button")) closeActions();
+}, true);
 const theme = $("theme");
 const themeStorageKey = "trayform.theme";
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
@@ -86,6 +112,7 @@ function applyTheme() {
 }
 theme.addEventListener("change", () => {
   applyTheme();
+  closeActions();
   try {
     localStorage.setItem(themeStorageKey, theme.value);
   } catch {
@@ -155,7 +182,7 @@ function update(n) {
   );
   view.update(n, n.i, { drawer: mode === "drawer", shared, proposals, chosen });
   $("info").textContent =
-    n.bins.length + " bins · " + measurement([n.w, n.d, n.h]);
+    n.bins.length + (n.bins.length === 1 ? " bin · " : " bins · ") + measurement([n.w, n.d, n.h]);
   let b = n.bins[n.i];
   $("id").textContent = b ? label(b) : "+";
   $("measure").textContent = b
@@ -309,9 +336,11 @@ function fields(id, items, action, movingRange) {
     };
     l.querySelectorAll("button").forEach((btn, j) => {
       btn.ariaLabel = (j ? "Increase " : "Decrease ") + title;
+      btn.disabled = j ? value >= max : value <= min;
       btn.onclick = () => apply(+input.value + (j ? 1 : -1));
     });
     if (!count) l.querySelector("span").textContent = units();
+    if (range) range.setAttribute("aria-valuetext", fmt(value) + " " + units());
     if (range && range !== movingRange) {
       range.min = min;
       range.max = max;
@@ -467,17 +496,26 @@ function render() {
   $("undo").disabled = !past.length;
   $("redo").disabled = !future.length;
   $("removeAll").disabled = empty;
+  $("binChoices").hidden = empty;
+  $("emptyBins").hidden = !empty;
   $("kit").disabled = $("guide").disabled = empty;
   const touch = matchMedia("(pointer: coarse)").matches;
-  $("hint").textContent = spaces
-    ? "Choose an open space · Preview a shape"
-    : plan
-      ? touch
-        ? "Drag names to move · Swipe to pan"
-        : "Drag names to move · Drag handles to resize · Alt skips snapping"
-      : touch
-        ? "Drag names to move · Drag elsewhere to orbit"
-        : "Drag names to move · Drag to orbit · Right-drag to pan · Scroll to zoom";
+  const hint = $("hint");
+  if (spaces) {
+    hint.textContent = spaces.length
+      ? "Choose an open space · Preview a shape"
+      : "Shrink or delete a bin to make room";
+  } else if (empty) {
+    hint.textContent = "Add a bin or reset the grid to get started";
+  } else if (plan) {
+    hint.textContent = touch
+      ? "Drag names to move · Swipe to pan"
+      : "Drag names to move · Drag handles to resize · Alt skips snapping";
+  } else {
+    hint.textContent = touch
+      ? "Drag names to move · Drag elsewhere to orbit"
+      : "Drag names to move · Drag to orbit · Right-drag to pan · Scroll to zoom";
+  }
   $("help").textContent = shared
     ? "Move the divider and resize bins touching its opposite side."
     : "Drag one edge to make space. It stops at the nearest bin or drawer wall.";
@@ -499,15 +537,19 @@ function render() {
   }
   if (spaces) {
     $("options").hidden = !spaces.length;
+    $("cancel").textContent = spaces.length ? "Cancel" : "Back to editing";
     $("choose").textContent = spaces.length
       ? "Choose a numbered gap, then select a shape."
-      : "No space yet. Use Bin only to leave at least " +
+      : "No opening fits a new bin. Choose Bins → Bin only and shrink a bin to leave at least " +
         measurement([minSide(s), minSide(s)]) +
         " plus clearance.";
     if (spaces.length) {
       $("gap").replaceChildren(
         ...spaces.map(
-          (g, i) => new Option("Gap " + (i + 1), i, false, i === chosen),
+          (g, i) => new Option(
+            "Gap " + (i + 1) + " · " + measurement(size(s, g.Rectangle).slice(0, 2)),
+            i, false, i === chosen,
+          ),
         ),
       );
       for (let btn of $("shapes").children) {
@@ -641,6 +683,9 @@ document.onkeydown = (e) => {
     $(e.shiftKey ? "redo" : "undo").click();
   }
 };
+function projectFileName(name, extension) {
+  return name.replace(/[\\/:*?"<>|]/g, "_") + extension;
+}
 function download(file, data, type = "application/octet-stream") {
   let link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([data], { type }));
@@ -684,7 +729,31 @@ projectFile.onchange = async () => {
 click("single", () =>
   download(label(s.bins[s.i]) + ".stl", stl(s, s.bins[s.i])),
 );
+const supportDialog = $("supportDialog");
+supportDialog.querySelector(".support-footer").before(
+  document.querySelector("#aboutDialog .support").cloneNode(true),
+);
+const hideSupport = $("hideSupport");
+function showExportSupport() {
+  try {
+    if (hideSupport.onchange)
+      hideSupport.checked = localStorage.getItem("trayform.hideSupport") === "1";
+  } catch {
+    // Keep using the checkbox state if storage is blocked.
+  }
+  if (!hideSupport.checked && !supportDialog.open) supportDialog.showModal();
+}
+hideSupport.onchange = () => {
+  try {
+    if (hideSupport.checked) localStorage.setItem("trayform.hideSupport", "1");
+    else localStorage.removeItem("trayform.hideSupport");
+  } catch {
+    hideSupport.parentElement.lastChild.textContent = " Hide until reload";
+    hideSupport.onchange = null;
+  }
+};
 click("kit", async () => {
+  const filename = projectFileName(current?.name ?? "Trayform", ".zip");
   let state = structuredClone(s),
     printBed = { ...bed },
     files = {
@@ -695,16 +764,18 @@ click("kit", async () => {
       ),
     };
   for (let b of state.bins) files[label(b) + ".stl"] = stl(state, b);
-  download("Trayform.zip", zipSync(files));
+  download(filename, zipSync(files));
+  showExportSupport();
 });
 click("guide", () => {
   $("map").innerHTML = guide(s, bed);
-  document.querySelector("dialog").showModal();
+  $("placement").showModal();
 });
 click("pdf", async () =>
   download("Guide.pdf", await pdf(structuredClone(s), bed), "application/pdf"),
 );
-click("close", () => document.querySelector("dialog").close());
+click("close", () => $("placement").close());
+click("about", () => $("aboutDialog").showModal());
 click("print", () => window.print());
 
 // Keep the editor's mutable selection and undo history separate from the
@@ -784,8 +855,7 @@ const projects = gallery({
     if (record.id === current.id) activate(next);
   },
   async download(record) {
-    const name = record.name.replace(/[\\/:*?"<>|]/g, "_");
-    download(name + ".json", encodeProject(record.layout), "application/json");
+    download(projectFileName(record.name, ".json"), encodeProject(record.layout), "application/json");
   },
 });
 

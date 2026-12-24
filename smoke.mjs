@@ -4,11 +4,15 @@ import { test } from "node:test";
 import { chromium } from "playwright";
 import { unzipSync, strFromU8 } from "fflate";
 import { PDFDocument, decodePDFRawStream } from "pdf-lib";
-import { decodeProject } from "./project.mjs";
+import { decodeProject, encodeProject } from "./project.mjs";
 import { defaults, grid, label, size } from "./layout.mjs";
 import { stl } from "./model.mjs";
 
 const app = new URL("./index.html", import.meta.url).href;
+const referenceDrawer = { ...defaults, w: 609.6, d: 457.2, h: 76.2 };
+const referenceProject = Buffer.from(
+  encodeProject({ ...referenceDrawer, bins: grid(referenceDrawer), i: 0 }),
+);
 async function editor(browser, touch = false, init) {
   const context = await browser.newContext({
     offline: true,
@@ -46,17 +50,21 @@ async function editor(browser, touch = false, init) {
     );
   }
   async function download(id) {
+    if (id === "saveProject") await click("moreActions");
     const [file] = await Promise.all([
       page.waitForEvent("download"),
       click(id),
     ]);
+    if (id === "saveProject") await byId("morePanel").waitFor({ state: "hidden" });
     return readFile(await file.path());
   }
   async function open(buffer) {
+    await click("moreActions");
     const [chooser] = await Promise.all([
       page.waitForEvent("filechooser"),
       click("openProject"),
     ]);
+    await byId("morePanel").waitFor({ state: "hidden" });
     await chooser.setFiles({
       name: "test.json",
       mimeType: "application/json",
@@ -124,11 +132,34 @@ test("offline Trayform", async (t) => {
     args: ["--enable-unsafe-swiftshader"],
   });
   t.after(() => browser.close());
-  await t.test("theme follows the system and remembers explicit choices", async () => {
-    const { page, byId, click } = await editor(browser, true, (page) =>
-      page.emulateMedia({ colorScheme: "dark" }),
-    );
+  await t.test("phone More menu, About and persistent theme choices", async () => {
+    const { page, byId, click } = await editor(browser, true, async (page) => {
+      await page.setViewportSize({ width: 320, height: 740 });
+      await page.emulateMedia({ colorScheme: "dark" });
+    });
     try {
+      const morePanel = byId("morePanel");
+      const closeMenu = () => morePanel.waitFor({ state: "hidden" });
+      const expectMoreFocus = () =>
+        page.waitForFunction(() => document.activeElement.id === "moreActions");
+      const chooseTheme = async (theme) => {
+        await click("moreActions");
+        await byId("theme").selectOption(theme);
+        await closeMenu();
+      };
+      assert(await morePanel.isHidden());
+      await byId("moreActions").tap();
+      await page.locator("#morePanel:popover-open").waitFor();
+      assert.deepEqual(
+        await morePanel.locator("a[href], button, select").evaluateAll((controls) =>
+          controls.map((control) => control.id).sort(),
+        ),
+        ["about", "openProject", "saveProject", "theme"],
+      );
+      await byId("about").focus();
+      await page.keyboard.press("Escape");
+      await closeMenu();
+      await expectMoreFocus();
       const expectTheme = (theme) =>
         page.waitForFunction(
           (expected) => document.documentElement.dataset.theme === expected &&
@@ -144,12 +175,26 @@ test("offline Trayform", async (t) => {
       await expectTheme("light");
       assert.notEqual(await background("body"), darkPage);
       assert.notEqual(await background("article"), darkScene);
-      await byId("theme").selectOption("dark");
+      await chooseTheme("dark");
       await expectTheme("dark");
       await page.reload();
       await page.waitForFunction(() => !document.body.inert);
       await expectTheme("dark");
       assert.equal(await byId("theme").inputValue(), "dark");
+      const aboutDialog = byId("aboutDialog");
+      await click("moreActions", "about");
+      await closeMenu();
+      await aboutDialog.waitFor({ state: "visible" });
+      await click("aboutClose");
+      await aboutDialog.waitFor({ state: "hidden" });
+      await expectMoreFocus();
+      await byId("moreActions").press("Enter");
+      await byId("about").press("Enter");
+      await closeMenu();
+      await aboutDialog.waitFor({ state: "visible" });
+      await page.keyboard.press("Escape");
+      await aboutDialog.waitFor({ state: "hidden" });
+      await expectMoreFocus();
       await click("plan", "orbit", "myProjects");
       assert(await byId("projectLibrary").isVisible());
       assert.equal(await background("#projectLibrary"), darkPage);
@@ -163,10 +208,10 @@ test("offline Trayform", async (t) => {
       await page.emulateMedia({ media: "screen" });
       await expectTheme("dark");
       await page.keyboard.press("Escape");
-      await byId("theme").selectOption("light");
+      await chooseTheme("light");
       await page.emulateMedia({ colorScheme: "dark" });
       await expectTheme("light");
-      await byId("theme").selectOption("system");
+      await chooseTheme("system");
       await expectTheme("dark");
       await page.reload();
       await expectTheme("dark");
@@ -189,9 +234,36 @@ test("offline Trayform", async (t) => {
     field,
     select,
   } = await editor(browser);
+  const resetReference = async () => {
+    await reset();
+    await open(referenceProject);
+  };
+  await t.test("new drawer defaults and restoring defaults", async () => {
+    const drawerDimensions = async () => {
+      await click("drawer");
+      return Promise.all(
+        ["Drawer width", "Drawer depth", "Drawer height"].map(async (name) =>
+          Number(await field(name).inputValue()),
+        ),
+      );
+    };
+    const expectDefault = async () => {
+      assert.deepEqual(await drawerDimensions(), [610, 460, 80]);
+      await click("bins");
+      assert.equal(await byId("pick").locator("option").count(), 6);
+      for (let i = 1; i <= 6; i++)
+        await dims("B0" + i, [202.13, 228.6, 50.8]);
+    };
+    await expectDefault();
+    await open(referenceProject);
+    assert.deepEqual(await drawerDimensions(), [609.6, 457.2, 76.2]);
+    await reset();
+    await expectDefault();
+  });
   await t.test(
-    "default grid, small gaps, project transfer and nested print kit",
+    "reference grid, small gaps, project transfer and nested print kit",
     async () => {
+      await open(referenceProject);
       for (let i = 1; i <= 6; i++) await dims("B0" + i, [202, 227.2, 50.8]);
       await select("B01");
       await set("Bin width", 100);
@@ -212,7 +284,13 @@ test("offline Trayform", async (t) => {
       const saved = await download("saveProject"),
         state = decodeProject(saved.toString());
       assert(state.bins[6].cut);
+      const supportDialog = byId("supportDialog");
+      assert(await supportDialog.isHidden());
       await verifyKit(await download("kit"), state);
+      await supportDialog.waitFor({ state: "visible" });
+      assert.equal(await supportDialog.getByRole("link").count(), 3);
+      await click("continueDesigning");
+      await supportDialog.waitFor({ state: "hidden" });
       const second = await editor(browser);
       await second.open(saved);
       assert.deepEqual(await second.download("saveProject"), saved);
@@ -223,10 +301,35 @@ test("offline Trayform", async (t) => {
       await second.page.context().close();
     },
   );
+  await t.test("support prompt returns after Escape until opted out", async () => {
+    const { page, byId, click, download } = await editor(browser);
+    try {
+      const supportDialog = byId("supportDialog");
+      await download("kit");
+      await supportDialog.waitFor({ state: "visible" });
+      await page.keyboard.press("Escape");
+      await supportDialog.waitFor({ state: "hidden" });
+      assert.equal(await page.evaluate(() => localStorage.getItem("trayform.hideSupport")), null);
+      await download("kit");
+      await supportDialog.waitFor({ state: "visible" });
+      await byId("hideSupport").check();
+      await click("continueDesigning");
+      await supportDialog.waitFor({ state: "hidden" });
+      assert(await page.evaluate(() => localStorage.getItem("trayform.hideSupport")));
+      await download("kit");
+      assert(await supportDialog.isHidden());
+      await page.reload();
+      await page.waitForFunction(() => !document.body.inert);
+      await download("kit");
+      assert(await supportDialog.isHidden());
+    } finally {
+      await page.context().close();
+    }
+  });
   await t.test(
     "staggered dividers, clear, delete, undo and import",
     async () => {
-      await reset();
+      await resetReference();
       await click("shared");
       await set("Bin width", 150);
       await dims("B02", [254, 227.2, 50.8]);
@@ -237,7 +340,7 @@ test("offline Trayform", async (t) => {
       await dims("B02", [254, 120, 50.8]);
       for (let id of ["B04", "B05"]) await dims(id, [202, 334.4, 50.8]);
       for (let id of ["B03", "B06"]) await dims(id, [202, 227.2, 50.8]);
-      await reset();
+      await resetReference();
       await click("layout");
       await set("Columns", 1);
       await set("Rows", 1);
@@ -264,7 +367,7 @@ test("offline Trayform", async (t) => {
   await t.test(
     "reference narrow gaps, disconnected openings and touching L bins",
     async () => {
-      await reset();
+      await resetReference();
       for (const [width, canAdd, canMakeL] of [
         [179.3, false, false],
         [179.2, true, false],
@@ -292,7 +395,7 @@ test("offline Trayform", async (t) => {
         "81.2 × 227.2 × 50.8 mm",
       );
       await click("cancel");
-      await reset();
+      await resetReference();
       for (const id of ["B01", "B02"]) {
         await select(id);
         await set("Bin width", 100);
@@ -341,22 +444,21 @@ test("offline Trayform", async (t) => {
   await t.test(
     "bed fits in one orientation, both orientations or neither",
     async () => {
+      const exportKit = async () => {
+        const kit = await download("kit");
+        await click("continueDesigning");
+        return verifyKit(kit, decodeProject((await download("saveProject")).toString()));
+      };
       await reset();
       await click("drawer");
       await set("Print bed depth", 210);
       assert.match(await byId("rotateWarning").innerText(), /90°/);
-      const rotated = await verifyKit(
-        await download("kit"),
-        decodeProject((await download("saveProject")).toString()),
-      );
+      const rotated = await exportKit();
       for (const output of Object.values(rotated))
         assert.match(output, /Rotate 90°/);
       await set("Print bed width", 200);
       assert.match(await byId("warning").innerText(), /B01/);
-      const tooBig = await verifyKit(
-        await download("kit"),
-        decodeProject((await download("saveProject")).toString()),
-      );
+      const tooBig = await exportKit();
       for (const output of Object.values(tooBig))
         assert.match(output, /Check bed size/);
       await page.reload();
@@ -374,7 +476,7 @@ test("offline Trayform", async (t) => {
   await t.test(
     "both views, slider, drag, one-step undo, rotation, zoom and Alt",
     async () => {
-      await reset();
+      await resetReference();
       const handle = page.getByRole("button", { name: "Drag B01 right edge" });
       const width = async () => Number(await field("Bin width").inputValue());
       async function drag(target, dx, dy, alt = false) {
@@ -493,7 +595,8 @@ test("offline Trayform", async (t) => {
       assert.deepEqual(await state(), after);
       await click("plan");
       const scale =
-        ((await center(name("B03"))).x - (await center(name("B02"))).x) / 202.8;
+        ((await center(name("B03"))).x - (await center(name("B02"))).x) /
+        (after.bins[2].x - after.bins[1].x);
       const nearWall = Math.round((2 - x) * scale);
       await move(nearWall, 0);
       assert.equal((await state()).bins[0].x, 0);
@@ -601,7 +704,7 @@ async function center(locator) {
 }
 
 async function testLibrary(t, browser) {
-  const legacy = { ...defaults, bins: grid(defaults), i: 2 };
+  const legacy = { ...referenceDrawer, bins: grid(referenceDrawer), i: 2 };
   legacy.bins[2].h = 39;
   legacy.bins[2].custom = true;
   const seed = (text) => (page) =>
@@ -661,6 +764,12 @@ async function testLibrary(t, browser) {
       await click("confirm");
       const layout = await state();
       assert(layout.bins.at(-1).cut);
+      const [kit] = await Promise.all([
+        page.waitForEvent("download"),
+        click("kit"),
+      ]);
+      assert.equal(kit.suggestedFilename(), "Kitchen _drawer_.zip");
+      await click("continueDesigning");
       await click("myProjects");
       await action(kitchen, "Rename");
       await nameProject(tools);
@@ -727,6 +836,7 @@ async function testLibrary(t, browser) {
       await input.press("Enter");
       await other.locator("#storageWarning").waitFor({ timeout: 4000 });
       assert(await other.locator("#myProjects").isDisabled());
+      await other.locator("#moreActions").click();
       assert(await other.locator("#saveProject").isEnabled());
       const [file] = await Promise.all([
         other.waitForEvent("download"),

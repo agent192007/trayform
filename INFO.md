@@ -27,8 +27,8 @@ The server serves only the built page at `/`. **Edit the source files, run `npm 
 
 The project library lives in the browser's IndexedDB database `trayform-projects`. The `projects` store contains named layouts with revisions and modification times. The `settings` store remembers the active ID. The first successful initialization copies the old `localStorage.trayform` layout and leaves the original intact as a one-time backup. Subsequent edits update IndexedDB only. Print bed settings remain separate.
 
-1. Open the layout on the original PC and choose **Download JSON**. Transfer the downloaded JSON file to the other PC.
-2. On the destination PC, choose **My Projects → New project**, name the project and use **Import JSON**. Import replaces the active layout. Undo restores the previous design during this session.
+1. Open the layout on the original PC and choose **More (⋯) → Download JSON**. Transfer the downloaded JSON file to the other PC.
+2. On the destination PC, click the project name and choose **New project**, name the project and use **More (⋯) → Import JSON**. Import replaces the active layout. Undo restores the previous design during this session.
 3. Check the selected bin, dimensions and placement guide. Save another copy after making edits. Browser autosave does not update the downloaded file.
 
 If the original app predates **Save project**, copy the full `trayform` value from **Developer Tools → Application → Local storage** into a plain text JSON file and open it in the updated editor. Undo history, camera position and display units stay in the current session.
