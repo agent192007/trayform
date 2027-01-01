@@ -1,10 +1,12 @@
 import { size } from "./layout.mjs";
 
 export const defaultBed = Object.freeze({ w: 256, d: 256 });
+export const minBedSide = 1;
+export const maxBedSide = 10000;
 
 export function validBed(bed) {
   return [bed?.w, bed?.d].every(
-    (value) => Number.isFinite(value) && value >= 1 && value <= 10000,
+    (value) => Number.isFinite(value) && value >= minBedSide && value <= maxBedSide,
   );
 }
 

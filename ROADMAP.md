@@ -81,17 +81,22 @@ The appearance smoke test covers live System theme changes, explicit Light and D
 
 Name dragging passed in offline Chrome with a mouse and simulated touch in both views. The browser tests also cover a full drawer, an exact-fit opening, snapping overrides, Escape, Undo, Redo and reload. Unit tests cover moving L-shaped bins and fitting bins into all four cutout orientations.
 
-Use a separate browser profile to preserve your own design. Start each row from **Drawer → Restore defaults** in millimeters (610 × 460 × 80 mm).
+Fit preset checks passed in offline Chrome with keyboard and touch. They cover new and older projects, undo and redo, reload, inches, a rejected change on a 22 mm bin, and a Snug kit with matching STL and guide dimensions. Physical fit with the new clearances still needs a print check.
+
+The desktop editor review fixes passed 29 unit tests and 22 offline Chrome scenarios. The browser checks include aligned All bins inputs in both themes, new-project setup, keyboard moves and focus, numeric errors, reset cancellation and Undo, WebGL fallback, project-named downloads, and ZIP and STL print-bed overrides.
+
+Use a separate browser profile to preserve your own design. Start each row from **Drawer → Restore drawer and bins** in millimeters (610 × 460 × 80 mm). For the rows labeled **reference fit**, first set Custom to 1 mm at each drawer wall and 0.8 mm between bins.
 
 | Action | Expected result |
 | --- | --- |
-| Inspect the initial 3 × 2 grid | Six bins, each 202.13 × 228.6 × 50.8 mm |
+| Inspect the initial 3 × 2 grid | Standard fit with six bins, each 203.07 × 229.7 × 50.8 mm |
+| Choose **Bins → All bins → Bin clearances → Snug** | Both gaps become 0.1 mm and the six bins measure 203.2 × 229.85 × 50.8 mm. Undo restores Standard |
 | Delete B05. Drag B01 into the opening, keep dragging diagonally into B06 and release | B01 stays in the last valid spot during the collision and after release. One Undo returns it to its starting corner |
 | Shrink B01 to 100 × 100 mm. Drag its name into the opening in Top view and rotated 3D. Undo once | Only B01 moves. Its size and the gaps required around it are preserved. Undo restores the position before the last drag |
-| Set B01 width to 100 in Bin only, then choose Add bin | Rectangle measures 101.33 × 228.6 mm. Square measures 101.33 × 101.33 mm |
-| Repeat the width change, add an L-shaped bin, then choose Add bin again | Remaining opening measures 50.27 × 113.9 mm |
-| Use Shared divider and set B01 width to 150 | B02 grows to 254.27 mm. B04 and B05 remain 202.13 mm wide |
-| Repeat the shared width change and set B01 depth to 120 | B01 and B02 are 120 mm deep. B04 and B05 are 337.2 mm deep. B03 and B06 remain 228.6 mm deep |
+| Using **reference fit**, set B01 width to 100 in Bin only, then choose Add bin | Rectangle measures 101.33 × 228.6 mm. Square measures 101.33 × 101.33 mm |
+| Using **reference fit**, repeat the width change, add an L-shaped bin, then choose Add bin again | Remaining opening measures 50.27 × 113.9 mm |
+| Using **reference fit**, use Shared divider and set B01 width to 150 | B02 grows to 254.27 mm. B04 and B05 remain 202.13 mm wide |
+| Using **reference fit**, repeat the shared width change and set B01 depth to 120 | B01 and B02 are 120 mm deep. B04 and B05 are 337.2 mm deep. B03 and B06 remain 228.6 mm deep |
 | Set a 1 × 1 grid, delete the last bin, then Undo | Empty drawer disables print exports. Undo restores B01 |
 | Set B04 height to 39 mm, then choose Layout → Remove all bins | Drawer settings stay unchanged. Undo restores six bins with B04 selected at 39 mm. Redo clears the drawer again |
 | Save a project, clear the drawer, then open the saved JSON | All six bins return. One Undo restores the empty drawer |

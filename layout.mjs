@@ -1,4 +1,10 @@
 // Coordinates include half the bin gap. origin is the back left of the usable area.
+export const minClearance = 0.1;
+export const fitPresets = {
+  snug: { margin: 0.1, gap: 0.1, wall: 2, base: 2 },
+  standard: { margin: 0.2, gap: 0.2, wall: 2, base: 2 },
+  loose: { margin: 0.4, gap: 0.4, wall: 2, base: 2 },
+};
 export const defaults = {
   w: 610,
   d: 460,
@@ -7,10 +13,7 @@ export const defaults = {
   rows: 2,
   height: 50.8,
   r: 12,
-  wall: 2,
-  base: 2,
-  gap: 0.8,
-  margin: 1,
+  ...fitPresets.standard,
 };
 const eps = 1e-6;
 const snapDistance = 3;
@@ -57,13 +60,34 @@ export function setDrawer(s, k, v) {
     for (let b of s.bins) b.h = Math.min(b.h, v - 1);
     return;
   }
-  for (let dim of ["w", "d"]) {
-    let ratio = span(s, dim) / span(old, dim);
-    for (let b of s.bins) {
+  scaleFootprints(s, old);
+}
+function scaleFootprints(s, old) {
+  for (const dim of ["w", "d"]) {
+    const ratio = span(s, dim) / span(old, dim);
+    for (const b of s.bins) {
       b[dim] *= ratio;
       b[dim === "w" ? "x" : "y"] *= ratio;
       if (b.cut) b.cut[dim] *= ratio;
     }
+  }
+}
+export function fitPreset(s) {
+  if (s.customFit) return "custom";
+  for (const [name, settings] of Object.entries(fitPresets)) {
+    if (Object.entries(settings).every(([key, value]) => s[key] === value))
+      return name;
+  }
+  return "custom";
+}
+export function setFitPreset(s, key) {
+  if (key === "custom") {
+    s.customFit = true;
+  } else if (Object.hasOwn(fitPresets, key)) {
+    const old = { ...s };
+    Object.assign(s, fitPresets[key]);
+    delete s.customFit;
+    scaleFootprints(s, old);
   }
 }
 // A corner cutout splits an L into two non-overlapping rectangles.
@@ -87,22 +111,24 @@ export function center(b) {
 const overlaps = (x, w, y, d) => Math.min(x + w, y + d) - Math.max(x, y) > eps;
 const touches = (a, b) =>
   overlaps(a.x, a.w, b.x, b.w) && overlaps(a.y, a.d, b.y, b.d);
+export function binWithinLayout(s, b) {
+  return (
+    b.x >= -eps &&
+    b.y >= -eps &&
+    b.x + b.w <= span(s, "w") + eps &&
+    b.y + b.d <= span(s, "d") + eps &&
+    b.h <= s.h - 1 + eps &&
+    b.h >= minH(s) &&
+    b.w >= minimum(s, b, "w") - eps &&
+    b.d >= minimum(s, b, "d") - eps &&
+    !(b.cut && Math.min(b.cut.w, b.cut.d) < 1)
+  );
+}
 export function valid(s) {
   if (s.height < minH(s) || s.height > s.h - 1) return false;
   let occupied = [];
   for (let b of s.bins) {
-    if (!(
-      b.x >= -eps &&
-      b.y >= -eps &&
-      b.x + b.w <= span(s, "w") + eps &&
-      b.y + b.d <= span(s, "d") + eps &&
-      b.h <= s.h - 1 + eps &&
-      b.h >= minH(s) &&
-      b.w >= minimum(s, b, "w") - eps &&
-      b.d >= minimum(s, b, "d") - eps
-    ))
-      return false;
-    if (b.cut && Math.min(b.cut.w, b.cut.d) < 1) return false;
+    if (!binWithinLayout(s, b)) return false;
     occupied.push(...parts(b));
   }
   occupied.sort((a, b) => a.x - b.x);

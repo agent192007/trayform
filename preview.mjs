@@ -1,7 +1,7 @@
 import * as T from "three";
 import { geometry } from "./model.mjs";
 import { label, offset, edge, center, span } from "./layout.mjs";
-export function preview(host, labels, select, drag, choose, move) {
+export function preview(host, labels, select, drag, choose, move, nudge) {
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   host.prepend(renderer.domElement);
@@ -59,6 +59,10 @@ export function preview(host, labels, select, drag, choose, move) {
     camera.bottom += panY / scale;
     camera.updateProjectionMatrix();
     renderer.render(scene, camera);
+    const focusedLabel = labels.contains(document.activeElement)
+      ? document.activeElement.ariaLabel
+      : null;
+    let nextFocus;
     labels.replaceChildren();
     const controlSize = matchMedia("(any-pointer: coarse)").matches ? 34 : 24;
     const occupied = [];
@@ -137,6 +141,7 @@ export function preview(host, labels, select, drag, choose, move) {
       el.style.left = px + "px";
       el.style.top = py + "px";
       labels.append(el);
+      if (title === focusedLabel) nextFocus = el;
       if (classes === "selected")
         occupied.push([px, py, el.offsetWidth, el.offsetHeight]);
       return el;
@@ -196,6 +201,7 @@ export function preview(host, labels, select, drag, choose, move) {
           "gap " + (i === ui.chosen ? "selected" : ""),
         ),
       );
+      nextFocus?.focus({ preventScroll: true });
       return;
     }
     if (ui.drawer) {
@@ -246,6 +252,7 @@ export function preview(host, labels, select, drag, choose, move) {
         1,
       );
     }
+    nextFocus?.focus({ preventScroll: true });
   }
   function update(state, i, options) {
     ui = options;
@@ -306,7 +313,20 @@ export function preview(host, labels, select, drag, choose, move) {
   host.oncontextmenu = (e) => e.preventDefault();
   function enableMove(tag, bin, angle, tilt) {
     tag.classList.add("movable");
-    tag.title = "Drag to move " + tag.textContent + " · Click to select";
+    tag.title = "Drag or use arrow keys to move " + tag.textContent + " · Click or press Enter to select";
+    tag.setAttribute("aria-description", "Use the arrow keys to move 1 mm. Hold Shift for 10 mm steps.");
+    tag.setAttribute(
+      "aria-keyshortcuts",
+      "ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown",
+    );
+    tag.onkeydown = (e) => {
+      const x = Number(e.key === "ArrowRight") - Number(e.key === "ArrowLeft");
+      const y = Number(e.key === "ArrowDown") - Number(e.key === "ArrowUp");
+      if ((!x && !y) || e.altKey || e.ctrlKey || e.metaKey || down) return;
+      e.preventDefault();
+      const step = e.shiftKey ? 10 : 1;
+      nudge(bin, x * step, y * step);
+    };
     tag.onclick = (e) => {
       if (e.detail === 0) select(bin);
     };

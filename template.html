@@ -11,8 +11,9 @@
     <button id="undo" title="Undo" aria-label="Undo"><i data-lucide="undo-2"></i></button>
     <button id="redo" title="Redo" aria-label="Redo"><i data-lucide="redo-2"></i></button>
   </div>
-  <button id="guide"><i data-lucide="map"></i>Guide</button>
-  <button id="kit" class="primary"><i data-lucide="download"></i>Export kit</button>
+  <button id="guide" aria-label="Placement guide" title="View the placement map or download a PDF"><i data-lucide="map"></i>Guide</button>
+  <button id="kit" class="primary" aria-label="Export ZIP" aria-describedby="kitBedDetails"><i data-lucide="download"></i><span class="export-copy"><span id="kitLabel">Export ZIP</span><span id="kitBedStatus" class="export-bed-status" hidden></span></span></button>
+  <span id="kitBedDetails" hidden>Downloads a ZIP with all bins and both placement guides.</span>
   <button id="moreActions" popovertarget="morePanel" title="More actions" aria-label="More actions"><i data-lucide="ellipsis"></i></button>
   <div id="morePanel" popover aria-label="More actions" role="group">
     <button id="openProject" title="Replace this project’s layout from a JSON file. You can undo the import."><i data-lucide="file-up"></i>Import JSON</button>
@@ -30,7 +31,7 @@
 <div id="setup"><div class="row"><h1>Drawer setup</h1><div class="seg"><button id="mm">mm</button><button id="inch">in</button></div></div>
 <section><h2>Inside dimensions</h2><p>Measure between the inside walls of your drawer.</p><div id="dims" class="fields"></div></section>
 <button id="next" class="wide">Set up bin layout →</button>
-<button id="reset"><i data-lucide="rotate-ccw"></i>Restore defaults</button>
+<div class="row drawer-links"><button id="binClearanceShortcut" type="button">Bin clearances</button><button id="reset"><i data-lucide="rotate-ccw"></i>Restore drawer and bins</button></div>
 <section><h2>Print bed</h2><div id="bedFields" class="fields">
 <label>Print bed width<div><input id="bedWidth" type="number" step="any" aria-label="Print bed width"><span></span></div></label>
 <label>Print bed depth<div><input id="bedDepth" type="number" step="any" aria-label="Print bed depth"><span></span></div></label>
@@ -47,21 +48,66 @@
 <label class="check"><input type="checkbox" id="snap" checked> Snap to nearby edges</label>
 <div class="fields" id="part"></div></div></div>
 <button id="add" class="wide"><i data-lucide="plus"></i>Add bin</button>
+<p id="addHelp" role="status" hidden></p>
 <div id="settings"><section><h2>All bins</h2><div class="fields" id="all"></div>
-<details><summary>Fit allowances</summary><div class="fields" id="fitFields"></div></details></section></div>
+<details id="fitAllowances">
+  <summary><span>Bin clearances</span><span id="fitPresetLabel">Standard</span></summary>
+  <p class="fit-scope">Presets set both gaps for all bins.</p>
+  <fieldset id="fitPresets">
+    <legend>Fit preset</legend>
+    <div class="fit-options">
+      <label><input type="radio" name="fitPreset" value="snug" aria-describedby="snugGap"><span class="fit-option-copy"><span class="fit-option-name">Snug</span><span id="snugGap" data-fit-gap="0.1" aria-hidden="true">0.1 mm</span></span></label>
+      <label><input type="radio" name="fitPreset" value="standard" aria-describedby="standardGap" checked><span class="fit-option-copy"><span class="fit-option-name">Standard</span><span id="standardGap" data-fit-gap="0.2" aria-hidden="true">0.2 mm</span></span></label>
+      <label><input type="radio" name="fitPreset" value="loose" aria-describedby="looseGap"><span class="fit-option-copy"><span class="fit-option-name">Loose</span><span id="looseGap" data-fit-gap="0.4" aria-hidden="true">0.4 mm</span></span></label>
+      <label><input type="radio" name="fitPreset" value="custom"><span class="fit-option-copy"><span class="fit-option-name">Custom</span></span></label>
+    </div>
+  </fieldset>
+  <p id="fitError" class="field-error" role="status" hidden></p>
+  <dl id="fitPresetValues">
+    <div><dt>Gap at each wall</dt><dd id="fitMargin"></dd></div>
+    <div><dt>Gap between bins</dt><dd id="fitGap"></dd></div>
+    <div><dt>Wall thickness</dt><dd id="fitWall"></dd></div>
+    <div><dt>Floor thickness</dt><dd id="fitBase"></dd></div>
+  </dl>
+  <div class="fields" id="fitFields" hidden></div>
+</details></section></div>
 <div id="create"><h1>Add a bin</h1><p id="choose"></p>
 <div id="options"><label>Open space<select id="gap"></select></label>
 <h2>Bin shape</h2><div class="seg" id="shapes"><button>Rectangle</button><button>Square</button><button>L-shaped</button></div>
 <p>Outside dimensions</p><h2 id="proposed" aria-live="polite"></h2>
 <button id="confirm" class="wide primary">Add bin</button></div>
 <button id="cancel" class="wide">Cancel</button></div>
-<p id="warning" role="status"></p><p id="rotateWarning" role="status"></p></aside>
+<p id="warning" role="status"></p><p id="rotateWarning" role="status"></p>
+<button id="bedSettingsShortcut" hidden>Print bed settings</button></aside>
 <article><div id="scene"><div id="labels"></div></div>
+<div id="previewUnavailable" role="status" hidden><h2>Drawer preview unavailable</h2><p>Open Trayform in a browser with WebGL 2 and hardware acceleration to see the drawer. You can still edit dimensions, open projects, and download files.</p></div>
 <div id="views" role="group" aria-label="Camera view" class="seg"><button id="orbit"><i data-lucide="box"></i>3D view</button><button id="plan"><i data-lucide="panels-top-left"></i>Top view</button></div>
 <div id="tools"><button id="plus" aria-label="Zoom in" title="Zoom in"><i data-lucide="plus"></i></button><button id="minus" aria-label="Zoom out" title="Zoom out"><i data-lucide="minus"></i></button><button id="fit" aria-label="Reset camera" title="Reset camera"><i data-lucide="maximize"></i></button></div>
 <div id="info"></div><div id="hint"></div>
-<div id="card"><button id="select"><span id="id"></span><span id="measure"></span></button><div class="push"></div><button id="single"><i data-lucide="download"></i>Bin STL</button></div>
+<div id="card"><button id="select"><span id="id"></span><span id="measure"></span></button><div class="push"></div><button id="single" aria-label="Download selected bin STL" aria-describedby="singleBedDetails"><i data-lucide="download"></i><span class="export-copy">Bin STL<span id="singleBedStatus" class="export-bed-status" hidden></span></span></button><span id="singleBedDetails" hidden></span></div>
 </article></main><div id="notice" role="status"></div>
+<dialog id="resetDialog" class="action-dialog" aria-labelledby="resetTitle" aria-describedby="resetDescription">
+  <form method="dialog">
+    <h1 id="resetTitle"></h1>
+    <p id="resetDescription"></p>
+    <div class="row dialog-actions">
+      <button id="resetCancel" value="cancel" autofocus>Cancel</button>
+      <button id="resetConfirm" value="confirm" class="primary">Confirm</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="exportCheck" class="action-dialog" aria-labelledby="exportCheckTitle" aria-describedby="exportCheckDetails">
+  <h1 id="exportCheckTitle">Check print bed size</h1>
+  <p id="exportCheckDetails"></p>
+  <ul id="exportOversized"></ul>
+  <p id="exportCheckRotate" hidden></p>
+  <div class="row dialog-actions">
+    <button id="exportBedSettings">Print bed settings</button>
+    <div class="push"></div>
+    <button id="exportBack" autofocus>Cancel</button>
+    <button id="exportAnyway" class="primary">Export anyway</button>
+  </div>
+</dialog>
 <dialog id="placement" aria-labelledby="guideTitle" closedby="any"><div class="row"><h1 id="guideTitle">Placement guide</h1><div class="push"></div><button id="pdf">Download PDF</button><button id="print">Print</button><button id="close" aria-label="Close placement guide"><i data-lucide="x"></i></button></div><div id="map"></div></dialog>
 <dialog id="projectLibrary" aria-labelledby="projectLibraryTitle">
   <div class="library-header">
@@ -107,10 +153,13 @@
 <dialog id="supportDialog" aria-labelledby="supportTitle" closedby="any">
   <form method="dialog">
     <div class="row">
-      <h1 id="supportTitle"><i data-lucide="circle-check"></i>Your print kit is ready!</h1>
+      <h1 id="supportTitle"><i data-lucide="circle-check"></i>Kit download started</h1>
       <div class="push"></div>
       <button aria-label="Close"><i data-lucide="x"></i></button>
     </div>
+    <p id="supportFilename" class="export-filename"></p>
+    <p>Unzip the kit and use the placement guide to match the bin files to your drawer.</p>
+    <button id="openExportGuide" type="button">Open placement guide</button>
     <div class="row support-footer">
       <label class="check"><input type="checkbox" id="hideSupport"> Don’t show this again</label>
       <button id="continueDesigning" autofocus>Continue designing</button>

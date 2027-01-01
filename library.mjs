@@ -121,21 +121,21 @@ function readLegacy() {
 export async function openLibrary(fresh) {
   const db = await connect();
   const mutate = (run) => transaction(db, "readwrite", run);
-  let active;
+  let opened;
   try {
-    active = await mutate(async (projects, settings) => {
+    opened = await mutate(async (projects, settings) => {
       const id = await result(settings.get(activeKey));
       const stored = id === undefined ? null : await result(projects.get(id));
-      if (stored) return stored;
+      if (stored) return { active: stored, openedNew: false };
       const [latest] = (await result(projects.getAll())).sort(recentFirst);
       if (latest) {
         await result(settings.put(latest.id, activeKey));
-        return latest;
+        return { active: latest, openedNew: false };
       }
       // Leave the original browser save intact. The active ID is written in
       // the same transaction as the first project, so migration runs once.
       const legacy = id === undefined ? readLegacy() : null;
-      return storeActive(
+      const active = await storeActive(
         projects,
         settings,
         newRecord(
@@ -143,6 +143,7 @@ export async function openLibrary(fresh) {
           legacy ?? fresh(),
         ),
       );
+      return { active, openedNew: legacy === null };
     });
   } catch (error) {
     db.close();
@@ -164,7 +165,7 @@ export async function openLibrary(fresh) {
   }
 
   return {
-    active,
+    ...opened,
     list: () =>
       transaction(db, "readonly", async (projects) =>
         (await result(projects.getAll())).sort(recentFirst),
@@ -206,17 +207,19 @@ export async function openLibrary(fresh) {
         const id = await result(settings.get(activeKey));
         if (id !== undefined && id !== record.id) {
           const stored = await result(projects.get(id));
-          if (stored) return stored;
+          if (stored) return { active: stored, openedNew: false };
         }
         const [latest] = (await result(projects.getAll())).sort(recentFirst);
-        if (!latest)
-          return storeActive(
+        if (!latest) {
+          const active = await storeActive(
             projects,
             settings,
             newRecord(defaultName, fresh()),
           );
+          return { active, openedNew: true };
+        }
         await result(settings.put(latest.id, activeKey));
-        return latest;
+        return { active: latest, openedNew: false };
       }),
   };
 }

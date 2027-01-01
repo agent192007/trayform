@@ -145,6 +145,16 @@ header:has(:popover-open) #moreActions {
 #kit {
   padding: 11px 16px;
 }
+.export-copy {
+  display: grid;
+  gap: 2px;
+  text-align: start;
+  line-height: 1.15;
+}
+.export-bed-status {
+  font-size: 11px;
+  font-weight: 600;
+}
 #morePanel {
   position: fixed;
   inset: 60px var(--gutter) auto auto;
@@ -288,8 +298,15 @@ p,
 p {
   margin: 14px 0 0;
 }
-#reset {
-  margin: 12px auto;
+.drawer-links {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin: 12px 0;
+  gap: 2px 6px;
+}
+.drawer-links button {
+  color: var(--muted, #58646b);
+  padding-inline: 6px;
 }
 .seg {
   padding: 3px;
@@ -750,14 +767,14 @@ select {
 #gap {
   margin: 14px 0 18px;
 }
-#add,
+#add.primary,
 #confirm,
 #next,
 #pdf {
   background: var(--accent);
   color: var(--accent-ink, white);
 }
-#add:hover,
+#add.primary:hover,
 #next:hover,
 #pdf:hover,
 #confirm:hover {
@@ -821,10 +838,135 @@ input[type="range"] {
 #fitFields label {
   flex: 1 1 42%;
 }
+#all {
+  align-items: flex-start;
+}
+.field-error:not(:empty) {
+  display: block;
+  grid-column: 1 / -1;
+  margin-top: 5px;
+  color: var(--danger-ink, #a21d24);
+  font-size: 12px;
+  line-height: 1.4;
+}
+label div:has(input[aria-invalid="true"]) {
+  border-color: var(--danger-ink, #a21d24);
+}
 summary {
   cursor: pointer;
   font-size: 13px;
   margin-top: 20px;
+}
+#fitAllowances {
+  container-type: inline-size;
+}
+#fitAllowances summary {
+  border-radius: 4px;
+  padding-block: 8px;
+  margin-top: 12px;
+  font-weight: 600;
+}
+#fitPresetLabel {
+  float: inline-end;
+  color: var(--muted);
+  font-weight: 500;
+}
+.fit-scope {
+  margin-top: 0;
+}
+#fitPresets {
+  min-inline-size: 0;
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+}
+#fitPresets legend {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.fit-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--segment, #eff1f2);
+}
+.fit-options label {
+  position: relative;
+  min-inline-size: 0;
+}
+.fit-options input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.fit-option-copy {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  min-block-size: 42px;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.fit-option-copy [data-fit-gap] {
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.fit-options input:not(:checked):hover + .fit-option-copy {
+  background: var(--surface-hover, #e2e6e7);
+}
+.fit-options input:checked + .fit-option-copy {
+  background: var(--accent-soft, #ffede5);
+  color: var(--accent-soft-ink, #a5340d);
+  border-color: var(--accent-border, #d16c47);
+  font-weight: 650;
+}
+.fit-options input:focus-visible + .fit-option-copy {
+  outline: 2px solid var(--focus, #ab3715);
+  outline-offset: -2px;
+}
+#fitPresetValues {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+#fitPresetValues dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+#fitPresetValues dd {
+  margin: 3px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+@container (max-width: 16.5rem) {
+  .fit-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (any-pointer: coarse) {
+  #fitAllowances summary,
+  .fit-option-copy {
+    min-block-size: 44px;
+  }
 }
 #storageWarning,
 #warning:not(:empty) {
@@ -843,6 +985,9 @@ summary {
   padding: 10px;
   border-radius: 8px;
 }
+#bedSettingsShortcut {
+  margin-top: 6px;
+}
 #card {
   display: flex;
   align-items: center;
@@ -859,6 +1004,20 @@ summary {
 }
 #hint {
   bottom: 91px;
+}
+#previewUnavailable {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  width: min(380px, 84%);
+  transform: translate(-50%, -50%);
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--page, white);
+}
+#previewUnavailable p {
+  margin-top: 6px;
 }
 .handle {
   width: 24px;
@@ -911,6 +1070,63 @@ summary {
 }
 #shapes {
   margin-top: 12px;
+}
+.action-dialog {
+  width: min(500px, 94%);
+  padding: 24px;
+}
+.action-dialog h1 {
+  margin: 0;
+}
+.action-dialog p {
+  font-size: 13px;
+}
+.action-dialog .dialog-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+#exportOversized {
+  max-height: min(28vh, 180px);
+  overflow: auto;
+  padding-left: 20px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+}
+#supportDialog .export-filename {
+  color: var(--ink, #242b30);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+#openExportGuide {
+  margin-top: 10px;
+  border: 1px solid var(--line);
+}
+#supportDialog .support {
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+}
+#supportDialog .support-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 8px;
+}
+#supportDialog .support-links a {
+  padding: 7px 5px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+}
+#supportDialog .support-links a:hover {
+  background: var(--surface-hover, #f1f2f2);
+  color: var(--ink, #242b30);
+}
+#supportDialog .support-links .lucide {
+  width: 14px;
+  height: 14px;
 }
 @media (max-width: 720px) {
   article {

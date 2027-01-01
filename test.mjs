@@ -4,6 +4,9 @@ import { stl } from "./model.mjs";
 import {
   grid,
   defaults,
+  fitPreset,
+  setFitPreset,
+  span,
   resize,
   valid,
   gaps,
@@ -57,7 +60,8 @@ test("STLs have matching reversed edges, unit normals and correct dimensions", (
     }
 });
 
-const referenceDimensions = { w: 609.6, d: 457.2, h: 76.2 };
+const referenceFit = { gap: 0.8, margin: 1 };
+const referenceDimensions = { w: 609.6, d: 457.2, h: 76.2, ...referenceFit };
 function fresh(overrides) {
   const settings = { ...defaults, ...overrides };
   return { ...settings, bins: grid(settings), i: 0 };
@@ -69,7 +73,7 @@ test("the default drawer is 610 × 460 × 80 mm with a 3 × 2 grid", () => {
   assert.deepEqual([s.cols, s.rows, s.height], [3, 2, 50.8]);
   assert.equal(s.bins.length, 6);
   for (const bin of s.bins) {
-    assert.deepEqual(size(s, bin), [202.133333, 228.6, 50.8]);
+    assert.deepEqual(size(s, bin), [203.066667, 229.7, 50.8]);
   }
   assert(valid(s));
   assert.deepEqual(decodeProject(encodeProject(s)), s);
@@ -105,6 +109,7 @@ test("drag clamps, snaps and supports alt bypass", () => {
 function moveFixture(bins) {
   return {
     ...defaults,
+    ...referenceFit,
     w: 201.2,
     d: 121.2,
     i: 1,
@@ -324,6 +329,7 @@ test("disconnected openings keep distinct sizes and every shape fits", () => {
 test("a stepped opening can fit across several individually shallow strips", () => {
   const s = {
     ...defaults,
+    ...referenceFit,
     w: 121.2,
     d: 101.2,
     i: 0,
@@ -347,6 +353,7 @@ test("a stepped opening can fit across several individually shallow strips", () 
 test("gap proposals fit across nearly coincident fractional edges", () => {
   const s = {
     ...defaults,
+    ...referenceFit,
     w: 225.2,
     d: 231.2,
     i: 0,
@@ -442,6 +449,9 @@ test("invalid project types, ranges, IDs, selection and geometry are rejected", 
 
   const invalidLayouts = [
     [{ margin: undefined }, /drawer walls/],
+    [{ margin: 0.09 }, /drawer walls/],
+    [{ gap: 0.09 }, /gap between bins/],
+    [{ customFit: "true" }, /custom fit/],
     [{ wall: -1 }, /wall thickness/],
     [{ rows: 2.5 }, /row count/],
     [{ height: defaults.h }, /default bin height/],
@@ -517,6 +527,66 @@ test("fit allowances scale layout, minimum size and height", () => {
   insert(s, gaps(s)[0].Rectangle);
   assert(valid(s));
   assert.equal(s.bins[0].id, 1);
+});
+test("fit presets resize the existing arrangement and preserve printable cutouts", () => {
+  const s = fresh(referenceDimensions);
+  setBin(s, "w", 100, false);
+  insert(s, gaps(s)[0]["L-shaped"]);
+  setBin(s, "h", 40);
+  setDrawer(s, "wall", 2.4);
+  setDrawer(s, "base", 2.6);
+  assert.equal(fitPreset(s), "custom");
+  assert.deepEqual(decodeProject(encodeProject(s)), s);
+
+  for (const [name, clearance] of [
+    ["snug", 0.1],
+    ["standard", 0.2],
+    ["loose", 0.4],
+  ]) {
+    const next = structuredClone(s);
+    setFitPreset(next, name);
+    assert.equal(fitPreset(next), name);
+    assert.deepEqual(
+      [next.margin, next.gap, next.wall, next.base],
+      [clearance, clearance, 2, 2],
+    );
+    assert.deepEqual([next.w, next.d, next.h, next.i], [s.w, s.d, s.h, s.i]);
+    assert(valid(next));
+    assert.deepEqual(decodeProject(encodeProject(next)), next);
+    for (const [i, bin] of next.bins.entries()) {
+      const old = s.bins[i];
+      assert.deepEqual([bin.id, bin.h, bin.custom], [old.id, old.h, old.custom]);
+      for (const [dim, pos] of [
+        ["w", "x"],
+        ["d", "y"],
+      ]) {
+        const ratio = span(next, dim) / span(s, dim);
+        assert.equal(bin[dim], old[dim] * ratio);
+        assert.equal(bin[pos], old[pos] * ratio);
+        if (old.cut) assert.equal(bin.cut[dim], old.cut[dim] * ratio);
+      }
+      check(stl(next, bin), size(next, bin));
+    }
+  }
+});
+test("an explicit custom fit survives round trips without changing dimensions", () => {
+  const s = fresh();
+  const before = structuredClone(s);
+  assert.equal(fitPreset(s), "standard");
+  setFitPreset(s, "custom");
+  assert.deepEqual(s, { ...before, customFit: true });
+  assert.equal(fitPreset(decodeProject(encodeProject(s))), "custom");
+  setFitPreset(s, "standard");
+  assert.equal(fitPreset(s), "standard");
+  assert.deepEqual(s, before);
+});
+test("a preset that leaves too little room for bins is invalid", () => {
+  const s = fresh({ w: 44.3, cols: 2, rows: 1, gap: 0.1, margin: 0.1 });
+  const next = structuredClone(s);
+  setFitPreset(next, "loose");
+  assert.equal(size(s, s.bins[0])[0], 22);
+  assert(valid(s));
+  assert(!valid(next));
 });
 test("bed fit uses actual outside dimensions and checks both orientations", () => {
   const s = fresh(referenceDimensions);

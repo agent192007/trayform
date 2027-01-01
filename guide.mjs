@@ -27,7 +27,7 @@ const title = (s) => "Trayform   /   " + [s.w, s.d, s.h].join(" × ") + " mm";
 const bedNote = {
   fits: "",
   rotate: "    Rotate 90°",
-  oversize: "    Check bed size",
+  oversize: "    Exceeds print bed",
 };
 const row = (s, b, bed) =>
   label(b) +
@@ -40,12 +40,17 @@ const row = (s, b, bed) =>
   bedNote[bedFit(s, b, bed)];
 const instructions = (bed) =>
   `Bed ${bed.w} × ${bed.d} mm. Print base down. Match IDs from back to front.`;
+const oversizeAdvice = (s, bed) =>
+  s.bins.some((b) => bedFit(s, b, bed) === "oversize")
+    ? "For marked bins, use a larger print bed or resize the bin before slicing."
+    : "";
 export function guide(s, bed = defaultBed) {
+  const advice = oversizeAdvice(s, bed);
   return (
     '<section style="font:14px system-ui;max-width:650px;margin:auto"><h2>' +
     title(s) +
     "</h2><p>" +
-    instructions(bed) +
+    instructions(bed) + (advice ? " " + advice : "") +
     '</p><svg role="img" aria-label="Bin placement, drawer front at bottom" style="width:100%;max-height:40vh" viewBox="0 0 ' +
     s.w +
     " " +
@@ -82,6 +87,8 @@ export async function pdf(s, bed = defaultBed) {
   }
   text(title(s), 782, 19);
   text(instructions(bed), 750);
+  const advice = oversizeAdvice(s, bed);
+  if (advice) text(advice, 731, 10);
   let scale = Math.min(510 / s.w, 380 / s.d),
     left = (595 - s.w * scale) / 2;
   for (let b of plan(s)) {

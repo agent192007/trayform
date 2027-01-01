@@ -9,7 +9,8 @@ import { defaults, grid, label, size } from "./layout.mjs";
 import { stl } from "./model.mjs";
 
 const app = new URL("./index.html", import.meta.url).href;
-const referenceDrawer = { ...defaults, w: 609.6, d: 457.2, h: 76.2 };
+const referenceFit = { margin: 1, gap: 0.8 };
+const referenceDrawer = { ...defaults, ...referenceFit, w: 609.6, d: 457.2, h: 76.2 };
 const referenceProject = Buffer.from(
   encodeProject({ ...referenceDrawer, bins: grid(referenceDrawer), i: 0 }),
 );
@@ -33,6 +34,8 @@ async function editor(browser, touch = false, init) {
   const click = async (...ids) => {
     for (const id of ids) await byId(id).click();
   };
+  const initialSection = await page.locator("nav [aria-pressed=true]").getAttribute("id");
+  if (initialSection !== "bins") await click("bins");
   const field = (name) => page.getByRole("spinbutton", { name, exact: true });
   async function set(name, value) {
     await field(name).fill(String(value));
@@ -74,9 +77,10 @@ async function editor(browser, touch = false, init) {
   }
   const shape = (name) =>
     page.getByRole("button", { name, exact: true }).click();
-  const reset = () => click("drawer", "reset", "bins");
+  const reset = () => click("drawer", "reset", "resetConfirm", "bins");
   return {
     page,
+    initialSection,
     byId,
     click,
     field,
@@ -235,12 +239,14 @@ test("offline Trayform", async (t) => {
     shape,
     field,
     select,
+    initialSection,
   } = await editor(browser);
   const resetReference = async () => {
     await reset();
     await open(referenceProject);
   };
   await t.test("new drawer defaults and restoring defaults", async () => {
+    assert.equal(initialSection, "drawer");
     const drawerDimensions = async () => {
       await click("drawer");
       return Promise.all(
@@ -254,13 +260,216 @@ test("offline Trayform", async (t) => {
       await click("bins");
       assert.equal(await byId("pick").locator("option").count(), 6);
       for (let i = 1; i <= 6; i++)
-        await dims("B0" + i, [202.13, 228.6, 50.8]);
+        await dims("B0" + i, [203.07, 229.7, 50.8]);
     };
     await expectDefault();
     await open(referenceProject);
     assert.deepEqual(await drawerDimensions(), [609.6, 457.2, 76.2]);
     await reset();
     await expectDefault();
+    await select("B01");
+    await set("Bin width", 100);
+    const custom = await download("saveProject");
+    await click("layout", "even", "resetCancel");
+    assert.deepEqual(await download("saveProject"), custom);
+    await click("even", "resetConfirm");
+    await page.waitForFunction(() => document.querySelector("#measure").textContent.startsWith("203.07 ×"));
+    await click("undo");
+    assert.deepEqual(await download("saveProject"), custom);
+  });
+  await t.test("numeric input errors preserve committed geometry and allow correction", async () => {
+    const { page, byId, click, field, set, download } = await editor(browser);
+    try {
+      const width = field("Bin width");
+      const original = await download("saveProject");
+      for (const value of ["0", "9999", ""]) {
+        await set("Bin width", value);
+        assert.equal(await width.inputValue(), value);
+        assert.equal(await width.getAttribute("aria-invalid"), "true");
+        assert(await width.locator("xpath=ancestor::label").locator(".field-error").isVisible());
+        assert.deepEqual(await download("saveProject"), original);
+      }
+      await set("Bin width", 100);
+      assert.notEqual(await width.getAttribute("aria-invalid"), "true");
+      assert.match(await byId("measure").innerText(), /^100 ×/);
+
+      await click("drawer");
+      await set("Print bed width", 0);
+      const bed = field("Print bed width");
+      assert.equal(await bed.inputValue(), "0");
+      assert.equal(await bed.getAttribute("aria-invalid"), "true");
+      await set("Print bed width", 210);
+      assert.notEqual(await bed.getAttribute("aria-invalid"), "true");
+    } finally {
+      await page.context().close();
+    }
+  });
+  await t.test("All bins measurements align in both themes", async () => {
+    const { page } = await editor(browser);
+    try {
+      for (const theme of ["light", "dark"]) {
+        await page.emulateMedia({ colorScheme: theme });
+        await page.waitForFunction((value) => document.documentElement.dataset.theme === value, theme);
+        const [height, radius, slider] = await Promise.all([
+          page.getByRole("spinbutton", { name: "Default height" }).boundingBox(),
+          page.getByRole("spinbutton", { name: "Corner radius" }).boundingBox(),
+          page.getByRole("slider", { name: "Corner radius slider" }).boundingBox(),
+        ]);
+        assert.equal(height.y, radius.y);
+        assert.equal(height.height, radius.height);
+        assert(slider.y >= radius.y + radius.height);
+      }
+    } finally {
+      await page.context().close();
+    }
+  });
+  await t.test("a WebGL failure leaves the project tools accessible", async () => {
+    const { page, byId, click, download } = await editor(browser, false, (page) =>
+      page.addInitScript(() => {
+        const getContext = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (name, ...options) {
+          return name.startsWith("webgl") ? null : getContext.call(this, name, ...options);
+        };
+      }),
+    );
+    try {
+      assert(await byId("previewUnavailable").isVisible());
+      assert(await byId("views").isHidden());
+      await click("myProjects");
+      await page.locator(".project-card").first().waitFor();
+      await click("projectLibraryClose", "guide");
+      assert(await byId("map").isVisible());
+      await click("close");
+      assert.equal(decodeProject((await download("saveProject")).toString()).bins.length, 6);
+    } finally {
+      await page.context().close();
+    }
+  });
+  await t.test("bin selection and keyboard moves retain focus and respect neighboring bins", async () => {
+    const { page, byId, click, set, download } = await editor(browser);
+    const name = (bin) => page.getByRole("button", { name: "Select " + bin, exact: true });
+    const state = async () => decodeProject((await download("saveProject")).toString());
+    const expectFocus = (control) => control.evaluate((el) => el === document.activeElement);
+    try {
+      await click("plan");
+      const initial = await state();
+      await name("B01").press("ArrowRight");
+      assert(await expectFocus(name("B01")));
+      assert.deepEqual(await state(), initial);
+      await name("B02").press("Enter");
+      assert.equal(await byId("id").innerText(), "B02");
+      assert(await expectFocus(name("B02")));
+      await name("B01").press("Enter");
+      await set("Bin width", 100);
+      await set("Bin depth", 100);
+      const before = await state();
+      for (const view of ["plan", "orbit"]) {
+        await click(view);
+        await name("B01").press("Shift+ArrowRight");
+        assert(await expectFocus(name("B01")));
+        const moved = await state();
+        assert.equal(moved.bins[0].x, before.bins[0].x + 10);
+        assert.deepEqual(moved.bins.slice(1), before.bins.slice(1));
+        await click("undo");
+        assert.deepEqual(await state(), before);
+      }
+      await click("add");
+      assert(await expectFocus(byId("gap")));
+      await page.keyboard.press("Escape");
+      assert(await byId("create").isHidden());
+      assert(await expectFocus(byId("add")));
+    } finally {
+      await page.context().close();
+    }
+  });
+  await t.test("fit presets update measurements, survive reload and export correctly", async () => {
+    const fit = await editor(browser);
+    const { page, byId, click, field, set, dims, download, open } = fit;
+    const radio = (name) => page.getByRole("radio", { name, exact: true });
+    const summary = byId("fitAllowances").locator("summary");
+    const state = async () => decodeProject((await download("saveProject")).toString());
+    try {
+      await click("drawer", "binClearanceShortcut");
+      assert(await summary.evaluate((el) => el === document.activeElement));
+      assert(await radio("Standard").isChecked());
+      assert.equal(await byId("fitMargin").innerText(), "0.2 mm");
+      assert(await field("Gap between bins").isHidden());
+
+      await radio("Standard").focus();
+      await page.keyboard.press("ArrowLeft");
+      assert(await radio("Snug").isChecked());
+      assert.equal(await byId("fitGap").innerText(), "0.1 mm");
+      await dims("B01", [203.2, 229.85, 50.8]);
+      const snug = await state();
+      assert.deepEqual([snug.margin, snug.gap, snug.wall, snug.base], [0.1, 0.1, 2, 2]);
+      await verifyKit(await download("kit"), snug);
+      await click("continueDesigning", "undo");
+      assert(await radio("Standard").isChecked());
+      await click("redo");
+      assert(await radio("Snug").isChecked());
+
+      await radio("Snug").focus();
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("ArrowRight");
+      assert(await radio("Loose").isChecked());
+      assert.equal(await byId("fitMargin").innerText(), "0.4 mm");
+      await dims("B01", [202.8, 229.4, 50.8]);
+      await click("drawer", "inch", "bins");
+      assert.equal(await byId("fitGap").innerText(), "0.0157 in");
+      await click("drawer", "mm", "bins");
+
+      await radio("Loose").focus();
+      await page.keyboard.press("ArrowRight");
+      assert(await radio("Custom").isChecked());
+      assert.equal(await field("Gap between bins").inputValue(), "0.4");
+      await page.waitForFunction(() => document.querySelector("#projectStatus").textContent === "Saved");
+      await page.reload();
+      await page.waitForFunction(() => !document.body.inert);
+      await summary.click();
+      assert(await radio("Custom").isChecked());
+      for (const [name, value] of [
+        ["Gap at drawer walls", 0.3],
+        ["Gap between bins", 0.1],
+        ["Wall thickness", 2.6],
+        ["Floor thickness", 2.4],
+      ]) await set(name, value);
+      const custom = await state();
+      assert.deepEqual([custom.margin, custom.gap, custom.wall, custom.base], [0.3, 0.1, 2.6, 2.4]);
+      await open(referenceProject);
+      assert(await radio("Custom").isChecked());
+      await dims("B01", [202, 227.2, 50.8]);
+      assert.equal(await field("Gap at drawer walls").inputValue(), "1");
+      await set("Gap at drawer walls", 0.2);
+      await set("Gap between bins", 0.2);
+      assert(await radio("Custom").isChecked());
+      assert(await field("Wall thickness").isVisible());
+      await open(Buffer.from(encodeProject(custom)));
+      assert.deepEqual(await state(), custom);
+    } finally {
+      await page.context().close();
+    }
+  });
+  await t.test("fit choices work by touch and reject a change that leaves a bin too narrow", async () => {
+    const { page, byId, set, dims, download } = await editor(browser, true, async (page) => {
+      await page.setViewportSize({ width: 320, height: 740 });
+      await page.emulateMedia({ colorScheme: "dark" });
+    });
+    try {
+      await byId("fitAllowances").locator("summary").tap();
+      const snug = page.getByRole("radio", { name: "Snug", exact: true });
+      await snug.tap();
+      assert(await snug.isChecked());
+      assert(await byId("fitPresets").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+      await set("Bin width", 22);
+      const before = await download("saveProject");
+      await page.getByRole("radio", { name: "Loose", exact: true }).tap();
+      assert(await snug.isChecked());
+      assert.match(await byId("fitError").innerText(), /B01/);
+      await dims("B01", [22, 229.85, 50.8]);
+      assert.deepEqual(await download("saveProject"), before);
+    } finally {
+      await page.context().close();
+    }
   });
   await t.test(
     "reference grid, small gaps, project transfer and nested print kit",
@@ -355,6 +564,12 @@ test("offline Trayform", async (t) => {
       await set("Bin height", 39);
       const saved = await download("saveProject");
       await click("layout", "removeAll");
+      assert(await byId("resetDialog").isVisible());
+      await click("resetCancel");
+      assert(await byId("removeAll").evaluate((el) => el === document.activeElement));
+      assert.deepEqual(await download("saveProject"), saved);
+      await click("removeAll", "resetConfirm");
+      await byId("undo").and(page.locator(":focus")).waitFor();
       assert(await byId("guide").isDisabled());
       await click("undo");
       assert.deepEqual(await download("saveProject"), saved);
@@ -384,7 +599,8 @@ test("offline Trayform", async (t) => {
             await page.getByRole("button", { name: "L-shaped" }).isEnabled(),
             canMakeL,
           );
-        await click("cancel");
+        if (canAdd) await click("cancel");
+        else assert(await byId("addHelp").isVisible());
       }
       await set("Bin width", 100);
       await select("B03");
@@ -417,11 +633,12 @@ test("offline Trayform", async (t) => {
       await dims("B01", [100, 100, 50.8]);
       await click("add");
       assert(await byId("options").isHidden());
-      await click("cancel");
+      assert(await byId("addHelp").isVisible());
     },
   );
   await t.test("stepped opening across three shallow strips", async () => {
-    await reset();
+    const settings = { ...defaults, ...referenceFit };
+    await open(Buffer.from(encodeProject({ ...settings, bins: grid(settings), i: 0 })));
     await click("layout");
     await set("Columns", 2);
     await click("drawer");
@@ -460,9 +677,34 @@ test("offline Trayform", async (t) => {
         assert.match(output, /Rotate 90°/);
       await set("Print bed width", 200);
       assert.match(await byId("warning").innerText(), /B01/);
-      const tooBig = await exportKit();
+      assert.match(await byId("kitBedStatus").innerText(), /exceed|oversize|too large/i);
+      assert.match(await byId("singleBedStatus").innerText(), /exceed|oversize|too large/i);
+      const files = [];
+      const trackFile = (file) => files.push(file.suggestedFilename());
+      page.on("download", trackFile);
+      await click("single");
+      assert(await byId("exportCheck").isVisible());
+      await click("exportBack");
+      assert.deepEqual(files, []);
+      await click("single", "exportBedSettings");
+      assert(await byId("exportCheck").isHidden());
+      assert(await byId("bedWidth").evaluate((el) => el === document.activeElement));
+      await click("single");
+      const single = await download("exportAnyway");
+      const state = decodeProject((await download("saveProject")).toString());
+      assert.deepEqual(single, Buffer.from(stl(state, state.bins[state.i])));
+      assert.equal(files[0], "B01.stl");
+
+      await click("kit");
+      assert(await byId("exportCheck").isVisible());
+      const tooBig = await verifyKit(await download("exportAnyway"), state);
       for (const output of Object.values(tooBig))
-        assert.match(output, /Check bed size/);
+        assert.match(output, /exceed|oversize|too large/i);
+      assert.equal(await byId("supportFilename").innerText(), "Untitled project.zip");
+      await click("openExportGuide");
+      assert(await byId("placement").isVisible());
+      await click("close");
+      page.off("download", trackFile);
       await page.reload();
       await click("drawer");
       assert.equal(await field("Print bed width").inputValue(), "200");
@@ -622,7 +864,7 @@ test("offline Trayform", async (t) => {
       assert.notDeepEqual((await state()).bins[0], after.bins[0]);
       await click("undo");
       assert.deepEqual(await state(), after);
-      await click("drawer", "reset", "bins", "plan");
+      await click("drawer", "reset", "resetConfirm", "bins", "plan");
       const source = await center(bin);
       const destination = await center(name("B05"));
       await name("B05").click();
@@ -760,7 +1002,14 @@ async function testLibrary(t, browser) {
       await nameProject(kitchen);
       await saved(page, kitchen);
       assert(await byId("undo").isDisabled());
+      assert.equal(await byId("drawer").getAttribute("aria-pressed"), "true");
+      await click("bins");
       await set("Bin width", 100);
+      const [backup] = await Promise.all([
+        page.waitForEvent("download"),
+        click("moreActions", "saveProject"),
+      ]);
+      assert.equal(backup.suggestedFilename(), "Kitchen _drawer_.json");
       await click("add");
       await page.getByRole("button", { name: "L-shaped", exact: true }).click();
       await click("confirm");
@@ -846,13 +1095,13 @@ async function testLibrary(t, browser) {
       ]);
       assert.equal(
         decodeProject(await readFile(await file.path(), "utf8")).bins[0].w,
-        125.8,
+        125 + defaults.gap,
       );
       await page.reload();
       await saved(page);
       assert.equal(
         decodeProject((await download("saveProject")).toString()).bins[0].w,
-        111.8,
+        111 + defaults.gap,
       );
       assert(await byId("storageWarning").isHidden());
       await page.context().close();
@@ -879,7 +1128,7 @@ async function testLibrary(t, browser) {
         await set("Bin width", 123);
         assert.equal(
           decodeProject((await download("saveProject")).toString()).bins[0].w,
-          123.8,
+          123 + defaults.gap,
         );
         assert.equal(
           await page.evaluate(() => localStorage.getItem("trayform")),
@@ -941,13 +1190,13 @@ async function testLibrary(t, browser) {
       assert.match(await byId("storageWarning").innerText(), /full/);
       assert.equal(
         decodeProject((await download("saveProject")).toString()).bins[0].w,
-        110.8,
+        110 + defaults.gap,
       );
       await page.reload();
       await saved(page);
       assert.equal(
         decodeProject((await download("saveProject")).toString()).bins[0].w,
-        115.8,
+        115 + defaults.gap,
       );
       await page.context().close();
     },

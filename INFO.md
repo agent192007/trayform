@@ -41,7 +41,7 @@ The appearance preference is stored separately in `localStorage` under `trayform
 
 | File | Responsibility |
 | --- | --- |
-| [app.mjs](app.mjs) | Form controls, live drafts, validation on commit, 80-step undo history, local storage and ZIP downloads |
+| [app.mjs](app.mjs) | Form controls, live drafts, validation on commit, 80-step undo history and project coordination |
 | [project.mjs](project.mjs) | Versioned JSON project files, legacy layout migration and validation |
 | [library.mjs](library.mjs) | IndexedDB initialization, atomic project changes and revision checks |
 | [gallery.mjs](gallery.mjs) | Project gallery, thumbnails, names, actions and save status |
@@ -50,12 +50,13 @@ The appearance preference is stored separately in `localStorage` under `trayform
 | [preview.mjs](preview.mjs) | Three.js camera, bin selection, resize handles and conversion of name drags to drawer coordinates |
 | [model.mjs](model.mjs) | Rounded outlines, printable shell geometry shared with the preview and binary STL export |
 | [guide.mjs](guide.mjs) | Numbered diagrams, dimensions and PDF/HTML guides |
+| [export-ui.mjs](export-ui.mjs) | Print-bed checks, ZIP and STL downloads, placement guide and export confirmation |
 | [template.html](template.html), [style.css](style.css) | Source markup and styling |
 | [build.mjs](build.mjs), [serve.mjs](serve.mjs) | Offline bundling and optional local server |
 | [smoke.mjs](smoke.mjs) | Isolated offline Chrome tests including simulated touch input, project transfer and downloaded kits |
 | [test.mjs](test.mjs) | Geometry, fit, interaction math, placement and guide tests |
 
-Dimensions are stored in millimeters. X increases to the right and Y toward the drawer front. Each bin footprint includes half the gap on each side. Use `size(s, b)` for printable dimensions. The selection `s.i` indexes the array, while `b.id` identifies a print file. A deleted ID can be reused. An L-shaped bin stores a corner cutout and `parts()` splits it into two rectangles for collision checks.
+Dimensions are stored in millimeters. X increases to the right and Y toward the drawer front. Each bin footprint includes half the gap on each side. Use `size(s, b)` for printable dimensions. Fit presets are defined in `layout.mjs`. Project files retain the four actual fit measurements and use `customFit` to remember an explicit Custom choice. The selection `s.i` indexes the array, while `b.id` identifies a print file. A deleted ID can be reused. An L-shaped bin stores a corner cutout and `parts()` splits it into two rectangles for collision checks.
 
 ## Automatic deployment
 

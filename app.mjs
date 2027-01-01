@@ -28,12 +28,11 @@ import {
   Maximize,
   Trash2,
 } from "lucide";
-import { zipSync, strToU8 } from "fflate";
-import { stl } from "./model.mjs";
 import {
   defaults,
   grid,
   valid,
+  binWithinLayout,
   size,
   control,
   dragEdge,
@@ -41,19 +40,23 @@ import {
   setBin,
   drawerMin,
   setDrawer,
+  fitPreset,
+  setFitPreset,
+  minClearance,
   minH,
   minSide,
+  span,
   clamp,
   label,
   insert,
   gaps,
 } from "./layout.mjs";
-import { guide, pdf } from "./guide.mjs";
-import { bedFit, defaultBed, validBed } from "./bed.mjs";
+import { defaultBed, minBedSide, maxBedSide, validBed } from "./bed.mjs";
 import { preview } from "./preview.mjs";
 import { decodeProject, encodeProject } from "./project.mjs";
 import { openLibrary } from "./library.mjs";
 import { gallery } from "./gallery.mjs";
+import { setupExports } from "./export-ui.mjs";
 createIcons({
   icons: {
     Layers,
@@ -87,6 +90,7 @@ createIcons({
 });
 const $ = (id) => document.getElementById(id),
   click = (id, f) => ($(id).onclick = f);
+const fitOptions = [...$("fitPresets").querySelectorAll("input[type=radio]")];
 const morePanel = $("morePanel");
 function closeActions() {
   morePanel.hidePopover();
@@ -139,9 +143,10 @@ try {
   // Keep using the default bed if browser storage is unavailable.
 }
 
-let mode = "bins",
+let mode = "drawer",
   shared = false,
   spaces = null,
+  addLauncher,
   chosen = 0,
   shape = "Rectangle";
 const fmt = (v) => +(v / unit).toFixed(unit === 1 ? 2 : 4);
@@ -163,6 +168,9 @@ function select(i) {
 function tab(next) {
   mode = next;
   spaces = null;
+  addLauncher = null;
+  $("addHelp").hidden = true;
+  fitError();
   render();
   document.querySelector("aside").scrollTop = 0;
 }
@@ -180,7 +188,7 @@ function update(n) {
   let proposals = spaces?.map((g, j) =>
     j === chosen ? g[shape] : g.Rectangle,
   );
-  view.update(n, n.i, { drawer: mode === "drawer", shared, proposals, chosen });
+  view?.update(n, n.i, { drawer: mode === "drawer", shared, proposals, chosen });
   $("info").textContent =
     n.bins.length + (n.bins.length === 1 ? " bin · " : " bins · ") + measurement([n.w, n.d, n.h]);
   let b = n.bins[n.i];
@@ -210,69 +218,104 @@ function finish(cancel = false) {
   if (n && !cancel) commit(n);
   else render();
 }
-const view = preview(
-  $("scene"),
-  $("labels"),
-  select,
-  (axis, end, delta, done, alt) => {
-    if (done) return finish(done === "cancel");
-    if (!delta) return live(s);
-    let n = structuredClone(s);
-    if (mode === "drawer") {
-      let k = { x: "w", y: "d", h: "h" }[axis];
-      setDrawer(
-        n,
-        k,
-        clamp(
-          +(s[k] + delta).toFixed(2),
-          drawerMin(s, k),
-          k === "h" ? 400 : 2000,
-        ),
-      );
-    } else if (axis === "h")
-      setBin(n, "h", +(n.bins[n.i].h + delta).toFixed(2));
-    else dragEdge(n, axis, end, delta, shared, $("snap").checked && !alt);
-    live(n);
-  },
-  choose,
-  (i, dx, dy, done, alt) => {
-    const start = s.bins[i];
-    if (done === "cancel" || !start) return finish(true);
-    if (done) {
-      const b = draft?.bins[i];
-      if (!b || (b.x === start.x && b.y === start.y)) {
-        finish(true);
-        if (Math.hypot(dx, dy) > 3)
-          message("No room there. Drag to open space or shrink a bin first.");
+function openPreview() {
+  return preview(
+    $("scene"),
+    $("labels"),
+    select,
+    (axis, end, delta, done, alt) => {
+      if (done) return finish(done === "cancel");
+      if (!delta) return live(s);
+      let n = structuredClone(s);
+      if (mode === "drawer") {
+        let k = { x: "w", y: "d", h: "h" }[axis];
+        setDrawer(
+          n,
+          k,
+          clamp(
+            +(s[k] + delta).toFixed(2),
+            drawerMin(s, k),
+            k === "h" ? 400 : 2000,
+          ),
+        );
+      } else if (axis === "h")
+        setBin(n, "h", +(n.bins[n.i].h + delta).toFixed(2));
+      else dragEdge(n, axis, end, delta, shared, $("snap").checked && !alt);
+      live(n);
+    },
+    choose,
+    (i, dx, dy, done, alt) => {
+      const start = s.bins[i];
+      if (done === "cancel" || !start) return finish(true);
+      if (done) {
+        const b = draft?.bins[i];
+        if (!b || (b.x === start.x && b.y === start.y)) {
+          finish(true);
+          if (Math.hypot(dx, dy) > 3)
+            message("No room there. Drag to open space or shrink a bin first.");
+          return;
+        }
+        mode = "bins";
+        return finish();
+      }
+      const n = structuredClone(s);
+      n.i = i;
+      const previous = draft?.i === i ? draft.bins[i] : undefined;
+      moveBin(n, i, dx, dy, $("snap").checked && !alt, previous);
+      const b = n.bins[i];
+      // Avoid rebuilding the same preview while held against a wall or bin.
+      if (previous && previous.x === b.x && previous.y === b.y) return;
+      live(n);
+      if (mode === "bins") $("pick").value = String(i);
+      const left = fmt(b.x + n.margin);
+      const back = fmt(b.y + n.margin);
+      $("hint").textContent =
+        `${label(b)} · Left ${left} · Back ${back} ${units()}`;
+    },
+    (i, dx, dy) => {
+      const n = structuredClone(s);
+      const b = n.bins[i];
+      const { x, y } = b;
+      moveBin(n, i, dx, dy, false);
+      if (b.x === x && b.y === y) {
+        message(`${label(b)} cannot move farther in that direction.`);
         return;
       }
+      n.i = i;
       mode = "bins";
-      return finish();
-    }
-    const n = structuredClone(s);
-    n.i = i;
-    const previous = draft?.i === i ? draft.bins[i] : undefined;
-    moveBin(n, i, dx, dy, $("snap").checked && !alt, previous);
-    const b = n.bins[i];
-    // Avoid rebuilding the same preview while held against a wall or bin.
-    if (previous && previous.x === b.x && previous.y === b.y) return;
-    live(n);
-    if (mode === "bins") $("pick").value = String(i);
-    const left = fmt(b.x + n.margin);
-    const back = fmt(b.y + n.margin);
-    $("hint").textContent =
-      `${label(b)} · Left ${left} · Back ${back} ${units()}`;
-  },
-);
-function commit(n) {
+      commit(n);
+    },
+  );
+}
+let view;
+try {
+  view = openPreview();
+} catch {
+  for (const id of ["scene", "views", "tools", "hint"]) $(id).hidden = true;
+  $("previewUnavailable").hidden = false;
+}
+function fitError(text = "") {
+  const issue = $("fitError");
+  issue.hidden = !text;
+  issue.textContent = text;
+}
+function invalidLayoutMessage(n) {
+  if (n.height < minH(n)) {
+    return `Set Default height to at least ${measurement([minH(n)])} to leave enough room above the floor.`;
+  }
+  const bin = n.bins.find((b) => !binWithinLayout(n, b));
+  return bin
+    ? `${label(bin)} would be too small for this setting. Enlarge the bin or choose a value that leaves more room.`
+    : "The current bin layout cannot use this setting. Check the clearances and bin dimensions.";
+}
+function commit(n, showRejection = true) {
   if (!valid(n)) {
-    message(
-      "Each bin needs at least " +
-        minSide(n) +
-        " mm per side. Check the gaps and wall thickness.",
-    );
-    render();
-    return;
+    const issue = invalidLayoutMessage(n);
+    if (showRejection) {
+      message(issue);
+      render();
+    }
+    return issue;
   }
   if (JSON.stringify(n) !== JSON.stringify(s)) {
     past.push(s);
@@ -280,6 +323,8 @@ function commit(n) {
     future = [];
     s = n;
     spaces = null;
+    $("addHelp").hidden = true;
+    fitError();
   }
   render();
 }
@@ -288,10 +333,71 @@ function change(fn) {
   fn(n);
   commit(n);
 }
+function numberField(input, id, value, min, max, whole, reason, apply) {
+  const field = input.closest("label");
+  let issue = field.querySelector(".field-error");
+  if (!issue) {
+    issue = document.createElement("span");
+    issue.className = "field-error";
+    issue.id = id + "-error";
+    issue.setAttribute("role", "status");
+    field.append(issue);
+  }
+  function error(text = "") {
+    issue.hidden = !text;
+    issue.textContent = text;
+    if (text) {
+      input.setAttribute("aria-invalid", "true");
+      input.setAttribute("aria-describedby", issue.id);
+    } else {
+      input.removeAttribute("aria-invalid");
+      input.removeAttribute("aria-describedby");
+    }
+  }
+  const show = whole ? (x) => x : fmt;
+  const current = show(value);
+  function read(raw = input.valueAsNumber) {
+    // A displayed endpoint can round beyond the real limit when converting units.
+    let v = whole ? raw : +(raw * unit).toFixed(5);
+    if (raw === current) v = value;
+    else if (raw === show(min)) v = min;
+    else if (raw === show(max)) v = max;
+    if (max < min) {
+      error("Enlarge the drawer or reduce the clearances to fit a grid.");
+      return false;
+    }
+    if (!Number.isFinite(v) || (whole && !Number.isInteger(v)) || v < min || v > max) {
+      const suffix = whole ? "" : " " + units();
+      const range = min === max ? `Enter ${show(min)}${suffix}.`
+        : `Enter ${whole ? "a whole number" : "a value"} from ${show(min)} to ${show(max)}${suffix}.`;
+      error(`${range} ${reason}`.trim());
+      return false;
+    }
+    const rejection = v === value ? "" : apply(v);
+    error(rejection);
+    if (rejection) return false;
+    if (v === value) input.value = current;
+    return true;
+  }
+  input.value = current;
+  error();
+  input.oninput = () => error();
+  input.onchange = () => read();
+  input.onkeydown = (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      if (read()) input.blur();
+    } else if (event.key === "Escape") {
+      input.value = current;
+      error();
+    }
+  };
+  return read;
+}
 function fields(id, items, action, movingRange) {
   let count = id === "counts",
     el = $(id);
-  items.forEach(([key, title, value, min, max, slider], i) => {
+  items.forEach(([key, title, value, min, max, slider, reason = ""], i) => {
     let l = el.children[i];
     if (!l) {
       l = document.createElement("label");
@@ -311,33 +417,15 @@ function fields(id, items, action, movingRange) {
     }
     let input = l.querySelector("input"),
       range = l.querySelector("[type=range]");
-    function apply(v) {
-      if (!count) v = +(v * unit).toFixed(5);
-      if (!Number.isFinite(v) || (count && !Number.isInteger(v))) {
-        render();
-        return;
-      }
-      if ((v < min - 0.0001 || v > max + 0.0001) && id !== "part")
-        message(
-          title +
-            " range " +
-            fmtCount(min) +
-            "–" +
-            fmtCount(max) +
-            (count ? "" : " " + units()),
-        );
-      change((n) => action(n, key, clamp(v, min, max)));
-    }
-    const fmtCount = (x) => (count ? x : fmt(x));
-    input.value = fmtCount(value);
-    input.onchange = () => apply(input.valueAsNumber);
-    input.onkeydown = (e) => {
-      if (e.key === "Enter") input.blur();
-    };
+    const apply = numberField(input, `${id}-${key}`, value, min, max, count, reason, (v) => {
+      const n = structuredClone(s);
+      action(n, key, v);
+      return commit(n, false);
+    });
     l.querySelectorAll("button").forEach((btn, j) => {
       btn.ariaLabel = (j ? "Increase " : "Decrease ") + title;
-      btn.disabled = j ? value >= max : value <= min;
-      btn.onclick = () => apply(+input.value + (j ? 1 : -1));
+      btn.disabled = max < min || (j ? value >= max : value <= min);
+      btn.onclick = () => apply(Math.min(max, value + (j ? 1 : -1)));
     });
     if (!count) l.querySelector("span").textContent = units();
     if (range) range.setAttribute("aria-valuetext", fmt(value) + " " + units());
@@ -367,18 +455,19 @@ function refreshFields(n, movingRange) {
     updateFields(
       "dims",
       [
-        ["w", "Drawer width", n.w, drawerMin(n, "w"), 2000, true],
-        ["d", "Drawer depth", n.d, drawerMin(n, "d"), 2000, true],
+        ["w", "Drawer width", n.w, drawerMin(n, "w"), 2000, true, "Keep the drawer wide enough for the current bins."],
+        ["d", "Drawer depth", n.d, drawerMin(n, "d"), 2000, true, "Keep the drawer deep enough for the current bins."],
         ["h", "Drawer height", n.h, drawerMin(n, "h"), 400, true],
       ],
       setDrawer,
     );
   } else if (mode === "layout") {
+    const maxCount = (key) => Math.min(48, Math.floor((span(n, key) + 1e-6) / (minSide(n) + n.gap)));
     updateFields(
       "counts",
       [
-        ["cols", "Columns", n.cols, 1, 48],
-        ["rows", "Rows", n.rows, 1, 48],
+        ["cols", "Columns", n.cols, 1, maxCount("w"), false, "Each column must fit a printable bin."],
+        ["rows", "Rows", n.rows, 1, maxCount("d"), false, "Each row must fit a printable bin."],
       ],
       (a, k, v) => {
         a[k] = v;
@@ -399,6 +488,9 @@ function refreshFields(n, movingRange) {
             c.min,
             c.max,
             true,
+            k === "h"
+              ? "Leave at least 1 mm above the bin."
+              : "The bin walls and available space limit this size.",
           ];
         }),
         (a, k, v) => setBin(a, k, v, shared),
@@ -415,16 +507,39 @@ function refreshFields(n, movingRange) {
         if (k === "height") for (let b of a.bins) if (!b.custom) b.h = v;
       },
     );
-    updateFields(
-      "fitFields",
-      [
-        ["margin", "Gap at drawer walls", n.margin, 0.2, 6],
-        ["gap", "Gap between bins", n.gap, 0.2, 5],
-        ["wall", "Wall thickness", n.wall, 0.4, 15],
-        ["base", "Floor thickness", n.base, 0.4, 15],
-      ],
-      setDrawer,
-    );
+    const preset = fitPreset(n);
+    for (const option of fitOptions) {
+      option.checked = option.value === preset;
+      const caption = option.labels[0];
+      const gap = caption.querySelector("[data-fit-gap]");
+      if (gap) gap.textContent = measurement([Number(gap.dataset.fitGap)]);
+      if (option.checked)
+        $("fitPresetLabel").textContent = caption.querySelector(".fit-option-name").textContent;
+    }
+    const custom = preset === "custom";
+    $("fitPresetValues").hidden = custom;
+    $("fitFields").hidden = !custom;
+    if (custom) {
+      updateFields(
+        "fitFields",
+        [
+          ["margin", "Gap at drawer walls", n.margin, minClearance, 6],
+          ["gap", "Gap between bins", n.gap, minClearance, 5],
+          ["wall", "Wall thickness", n.wall, 0.4, 15],
+          ["base", "Floor thickness", n.base, 0.4, 15],
+        ],
+        (a, k, v) => {
+          if (a[k] === v) return;
+          setFitPreset(a, "custom");
+          setDrawer(a, k, v);
+        },
+      );
+    } else {
+      $("fitMargin").textContent = measurement([n.margin]);
+      $("fitGap").textContent = measurement([n.gap]);
+      $("fitWall").textContent = measurement([n.wall]);
+      $("fitBase").textContent = measurement([n.base]);
+    }
   }
 }
 function printBedFields() {
@@ -432,38 +547,16 @@ function printBedFields() {
     ["w", $("bedWidth")],
     ["d", $("bedDepth")],
   ]) {
-    input.value = fmt(bed[key]);
     input.nextElementSibling.textContent = units();
-    input.onkeydown = (e) => {
-      if (e.key === "Enter") input.blur();
-    };
-    input.onchange = () => {
-      const value = input.valueAsNumber;
-      const mm =
-        value === fmt(1)
-          ? 1
-          : value === fmt(10000)
-            ? 10000
-            : +(value * unit).toFixed(5);
-      const next = { ...bed, [key]: mm };
-      if (validBed(next)) {
-        bed = next;
-        try {
-          localStorage.setItem(bedStorageKey, JSON.stringify(bed));
-        } catch {
-          message("The print bed setting is saved for this session only.");
-        }
-      } else {
-        message(
-          "Print bed dimensions must be " +
-            measurement([1]) +
-            " to " +
-            measurement([10000]) +
-            ".",
-        );
+    numberField(input, input.id, bed[key], minBedSide, maxBedSide, false, "", (value) => {
+      bed = { ...bed, [key]: value };
+      try {
+        localStorage.setItem(bedStorageKey, JSON.stringify(bed));
+      } catch {
+        message("The print bed setting is saved for this session only.");
       }
       render();
-    };
+    });
   }
 }
 function rebuild(n) {
@@ -496,15 +589,14 @@ function render() {
   $("undo").disabled = !past.length;
   $("redo").disabled = !future.length;
   $("removeAll").disabled = empty;
+  $("add").classList.toggle("primary", empty);
   $("binChoices").hidden = empty;
   $("emptyBins").hidden = !empty;
   $("kit").disabled = $("guide").disabled = empty;
   const touch = matchMedia("(pointer: coarse)").matches;
   const hint = $("hint");
   if (spaces) {
-    hint.textContent = spaces.length
-      ? "Choose an open space · Preview a shape"
-      : "Shrink or delete a bin to make room";
+    hint.textContent = "Choose an open space · Preview a shape";
   } else if (empty) {
     hint.textContent = "Add a bin or reset the grid to get started";
   } else if (plan) {
@@ -536,70 +628,59 @@ function render() {
     );
   }
   if (spaces) {
-    $("options").hidden = !spaces.length;
-    $("cancel").textContent = spaces.length ? "Cancel" : "Back to editing";
-    $("choose").textContent = spaces.length
-      ? "Choose a numbered gap, then select a shape."
-      : "No opening fits a new bin. Choose Bins → Bin only and shrink a bin to leave at least " +
-        measurement([minSide(s), minSide(s)]) +
-        " plus clearance.";
-    if (spaces.length) {
-      $("gap").replaceChildren(
-        ...spaces.map(
-          (g, i) => new Option(
-            "Gap " + (i + 1) + " · " + measurement(size(s, g.Rectangle).slice(0, 2)),
-            i, false, i === chosen,
-          ),
+    $("choose").textContent = view ? "Choose a numbered gap, then select a shape." : "Choose an open space and a shape.";
+    $("gap").replaceChildren(
+      ...spaces.map(
+        (g, i) => new Option(
+          "Gap " + (i + 1) + " · " + measurement(size(s, g.Rectangle).slice(0, 2)),
+          i, false, i === chosen,
         ),
-      );
-      for (let btn of $("shapes").children) {
-        btn.disabled = !spaces[chosen][btn.textContent];
-        active(btn, btn.textContent === shape);
-      }
-      $("proposed").textContent = measurement(size(s, spaces[chosen][shape]));
+      ),
+    );
+    for (let btn of $("shapes").children) {
+      btn.disabled = !spaces[chosen][btn.textContent];
+      active(btn, btn.textContent === shape);
     }
+    $("proposed").textContent = measurement(size(s, spaces[chosen][shape]));
   }
-  const oversized = [];
-  const rotated = [];
-  for (let b of s.bins) {
-    const fit = bedFit(s, b, bed);
-    if (fit === "oversize") oversized.push(b);
-    if (fit === "rotate") rotated.push(b);
-  }
-  const binNames = (bins) =>
-    bins.slice(0, 4).map(label).join(", ") +
-    (bins.length > 4 ? " and " + (bins.length - 4) + " more" : "");
-  $("warning").textContent = oversized.length
-    ? binNames(oversized) +
-      " exceed" +
-      (oversized.length === 1 ? "s" : "") +
-      " the " +
-      measurement([bed.w, bed.d]) +
-      " print bed."
-    : "";
-  $("rotateWarning").textContent = rotated.length
-    ? binNames(rotated) +
-      (rotated.length === 1 ? " fits" : " fit") +
-      " the print bed after a 90° rotation."
-    : "";
+  exportsUi.render();
   if (mode === "drawer") printBedFields();
   refreshFields(s);
   update(s);
 }
 click("undo", () => {
   spaces = null;
+  $("addHelp").hidden = true;
+  fitError();
   future.push(s);
   s = past.pop();
   render();
 });
 click("redo", () => {
   spaces = null;
+  $("addHelp").hidden = true;
+  fitError();
   past.push(s);
   s = future.pop();
   render();
 });
 for (let id of ["drawer", "layout", "bins"]) click(id, () => tab(id));
+$("fitPresets").onchange = (event) => {
+  const n = structuredClone(s);
+  setFitPreset(n, event.target.value);
+  if (!commit(n, false)) return;
+  const failedBin = n.bins.find((b) => !binWithinLayout(n, b));
+  refreshFields(s);
+  fitError(failedBin
+    ? `This preset leaves too little room for ${label(failedBin)}. Enlarge that bin or choose a smaller clearance.`
+    : "These clearances don’t fit this layout. Choose a smaller clearance or adjust the bins.");
+};
 click("next", () => tab("layout"));
+click("binClearanceShortcut", () => {
+  tab("bins");
+  $("fitAllowances").open = true;
+  $("fitAllowances").querySelector("summary").focus();
+});
 click("mm", () => {
   unit = 1;
   render();
@@ -608,18 +689,49 @@ click("inch", () => {
   unit = 25.4;
   render();
 });
-click("reset", () => {
-  shared = false;
-  $("snap").checked = true;
-  commit(fresh());
-  view.reset();
-});
-click("even", () => change(rebuild));
-click("removeAll", () =>
-  change((n) => {
+const resetDialog = $("resetDialog");
+let pendingReset;
+function confirmReset(id, title, description, apply, focusAfter = id) {
+  click(id, () => {
+    pendingReset = { id, apply, focusAfter };
+    $("resetTitle").textContent = title + "?";
+    $("resetDescription").textContent = description;
+    $("resetConfirm").textContent = title;
+    resetDialog.returnValue = "cancel";
+    resetDialog.showModal();
+  });
+}
+resetDialog.onclose = () => {
+  const { id, apply, focusAfter } = pendingReset;
+  pendingReset = null;
+  if (resetDialog.returnValue === "confirm") {
+    apply();
+    $(focusAfter).focus();
+  } else $(id).focus();
+};
+confirmReset(
+  "reset", "Restore drawer and bins",
+  "Replace the drawer dimensions, clearances, and bin arrangement with the defaults. Undo restores this project’s layout.",
+  () => {
+    shared = false;
+    $("snap").checked = true;
+    commit(fresh());
+    view?.reset();
+  },
+);
+confirmReset(
+  "even", "Reset grid",
+  "Replace the current bin arrangement with an even grid using the current row and column counts. Undo restores your arrangement.",
+  () => change(rebuild),
+);
+confirmReset(
+  "removeAll", "Remove all bins",
+  "Clear every bin from this drawer. Undo restores them until you close or switch projects.",
+  () => change((n) => {
     n.bins = [];
     n.i = 0;
   }),
+  "undo",
 );
 click("shared", () => {
   shared = true;
@@ -636,18 +748,33 @@ click("remove", () =>
     n.i = Math.max(0, Math.min(n.i, n.bins.length - 1));
   }),
 );
-function start() {
-  spaces = gaps(s);
-  if (spaces.length) choose(0);
-  else render();
+function start(launcher) {
+  const openings = gaps(s);
+  const help = $("addHelp");
+  if (!openings.length) {
+    help.hidden = false;
+    help.textContent = s.bins.length
+      ? `Shrink a bin in Bins → Bin only, or delete one. Leave at least ${measurement([minSide(s), minSide(s)])} plus clearance.`
+      : "Increase the drawer size or use smaller clearances to make room for a bin.";
+    return;
+  }
+  help.hidden = true;
+  addLauncher = launcher;
+  spaces = openings;
+  choose(0);
   document.querySelector("aside").scrollTop = 0;
+  $("gap").focus();
 }
-click("add", start);
-click("select", () => (s.bins.length ? select(s.i) : start()));
-click("cancel", () => {
+function cancelAdd() {
+  const launcher = addLauncher;
+  addLauncher = null;
   spaces = null;
   render();
-});
+  (launcher ?? $("add")).focus();
+}
+click("add", (event) => start(event.currentTarget));
+click("select", (event) => (s.bins.length ? select(s.i) : start(event.currentTarget)));
+click("cancel", cancelAdd);
 $("gap").onchange = (e) => choose(+e.target.value);
 for (let btn of $("shapes").children)
   btn.onclick = () => {
@@ -656,22 +783,23 @@ for (let btn of $("shapes").children)
   };
 click("confirm", () => {
   mode = "bins";
+  addLauncher = null;
   change((n) => insert(n, spaces[chosen][shape]));
+  $("pick").focus();
 });
 for (let id of ["orbit", "plan"])
   click(id, () => {
     plan = id === "plan";
-    view.reset(plan);
+    view?.reset(plan);
     render();
   });
-click("plus", () => view.magnify(1.2));
-click("minus", () => view.magnify(1 / 1.2));
-click("fit", () => view.reset());
+click("plus", () => view?.magnify(1.2));
+click("minus", () => view?.magnify(1 / 1.2));
+click("fit", () => view?.reset());
 document.onkeydown = (e) => {
   if (document.body.inert || document.querySelector("dialog[open]")) return;
   if (e.key === "Escape" && spaces) {
-    spaces = null;
-    render();
+    cancelAdd();
   }
   if (
     (e.ctrlKey || e.metaKey) &&
@@ -695,7 +823,7 @@ function download(file, data, type = "application/octet-stream") {
 }
 click("saveProject", () => {
   try {
-    download("Trayform.json", encodeProject(s), "application/json");
+    download(projectFileName(current?.name ?? "Trayform", ".json"), encodeProject(s), "application/json");
   } catch (error) {
     message(error.message);
   }
@@ -717,6 +845,8 @@ projectFile.onchange = async () => {
     const project = decodeProject(text);
     draft = null;
     spaces = null;
+    addLauncher = null;
+    mode = "bins";
     commit(project);
     message("Project opened.");
   } catch (error) {
@@ -726,57 +856,19 @@ projectFile.onchange = async () => {
     $("myProjects").disabled = !library;
   }
 };
-click("single", () =>
-  download(label(s.bins[s.i]) + ".stl", stl(s, s.bins[s.i])),
-);
-const supportDialog = $("supportDialog");
-supportDialog.querySelector(".support-footer").before(
-  document.querySelector("#aboutDialog .support").cloneNode(true),
-);
-const hideSupport = $("hideSupport");
-function showExportSupport() {
-  try {
-    if (hideSupport.onchange)
-      hideSupport.checked = localStorage.getItem("trayform.hideSupport") === "1";
-  } catch {
-    // Keep using the checkbox state if storage is blocked.
-  }
-  if (!hideSupport.checked && !supportDialog.open) supportDialog.showModal();
-}
-hideSupport.onchange = () => {
-  try {
-    if (hideSupport.checked) localStorage.setItem("trayform.hideSupport", "1");
-    else localStorage.removeItem("trayform.hideSupport");
-  } catch {
-    hideSupport.parentElement.lastChild.textContent = " Hide until reload";
-    hideSupport.onchange = null;
-  }
-};
-click("kit", async () => {
-  const filename = projectFileName(current?.name ?? "Trayform", ".zip");
-  let state = structuredClone(s),
-    printBed = { ...bed },
-    files = {
-      "Guide.pdf": await pdf(state, printBed),
-      "Guide.html": strToU8(
-        '<!doctype html><meta charset="utf-8"><title>Placement guide</title>' +
-          guide(state, printBed),
-      ),
-    };
-  for (let b of state.bins) files[label(b) + ".stl"] = stl(state, b);
-  download(filename, zipSync(files));
-  showExportSupport();
+const exportsUi = setupExports({
+  getState: () => s,
+  getBed: () => bed,
+  getName: () => current?.name ?? "Trayform",
+  openPrintBed: () => {
+    tab("drawer");
+    $("bedWidth").focus();
+  },
+  message,
+  filename: projectFileName,
+  download,
 });
-click("guide", () => {
-  $("map").innerHTML = guide(s, bed);
-  $("placement").showModal();
-});
-click("pdf", async () =>
-  download("Guide.pdf", await pdf(structuredClone(s), bed), "application/pdf"),
-);
-click("close", () => $("placement").close());
 click("about", () => $("aboutDialog").showModal());
-click("print", () => window.print());
 
 // Keep the editor's mutable selection and undo history separate from the
 // persisted snapshot. Only committed renders, never drag previews, reach here.
@@ -812,7 +904,7 @@ function autosave() {
     .catch(storageFailure);
   writes = pending;
 }
-function activate(record) {
+function activate(record, openedNew = false) {
   current = record;
   s = structuredClone(record.layout);
   lastLayout = JSON.stringify(s);
@@ -821,8 +913,8 @@ function activate(record) {
   draft = spaces = null;
   shared = false;
   projects.status(current, "Saved");
-  tab("bins");
-  view.reset(plan);
+  tab(openedNew ? "drawer" : "bins");
+  view?.reset(plan);
 }
 const projects = gallery({
   async list() {
@@ -831,7 +923,7 @@ const projects = gallery({
     return { records: await library.list(), activeId: current.id };
   },
   async create(name) {
-    activate(await library.create(name, fresh()));
+    activate(await library.create(name, fresh()), true);
   },
   async open(record) {
     const opened = await library.open(record);
@@ -852,7 +944,7 @@ const projects = gallery({
   },
   async remove(record) {
     const next = await library.remove(record);
-    if (record.id === current.id) activate(next);
+    if (record.id === current.id) activate(next.active, next.openedNew);
   },
   async download(record) {
     download(projectFileName(record.name, ".json"), encodeProject(record.layout), "application/json");
@@ -871,6 +963,7 @@ async function startEditor() {
       const old = localStorage.getItem("trayform");
       if (old !== null) {
         s = decodeProject(old);
+        mode = "bins";
         $("storageWarning").textContent +=
           " Showing an older browser backup that may be out of date.";
       }
@@ -881,7 +974,7 @@ async function startEditor() {
     document.body.inert = false;
   }
   if (library) {
-    activate(library.active);
+    activate(library.active, library.openedNew);
     $("myProjects").disabled = false;
   } else render();
 }

@@ -1,4 +1,4 @@
-import { minH, minSide, span, valid } from "./layout.mjs";
+import { minClearance, minH, minSide, span, valid } from "./layout.mjs";
 
 const format = "trayform";
 const version = 1;
@@ -10,12 +10,13 @@ const settings = [
   ["r", "corner radius", 5, 30],
   ["wall", "wall thickness", 0.4, 15],
   ["base", "floor thickness", 0.4, 15],
-  ["gap", "gap between bins", 0.2, 5],
+  ["gap", "gap between bins", minClearance, 5],
 ];
 const layoutFields = [
   ...settings.map(([key]) => key),
   "height",
   "margin",
+  "customFit",
   "cols",
   "rows",
   "bins",
@@ -78,8 +79,10 @@ export function decodeProject(text) {
   // Older autosaves used half the bin gap as the drawer margin, and had no IDs.
   const migrate = !wrapped && layout.margin === undefined;
   if (migrate) layout.margin = layout.gap / 2;
-  if (!inRange(layout.margin, 0.1, 6))
+  if (!inRange(layout.margin, minClearance, 6))
     throw new Error("The project has an invalid gap at the drawer walls.");
+  if (Object.hasOwn(layout, "customFit") && layout.customFit !== true)
+    throw new Error("The project has an invalid custom fit setting.");
   if (!Array.isArray(layout.bins))
     throw new Error("The project has an invalid bin list.");
   if (
